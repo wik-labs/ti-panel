@@ -13,9 +13,9 @@ export default function TopBar() {
 
   const nav = useMemo(
     () => [
-      { href: '/tools/inventory', label: 'Inventory' },
-      { href: '/tools/order', label: 'Order' },
-      { href: '/tools/history', label: 'History' },
+      { href: '/tools/inventory', label: 'Stany' },
+      { href: '/tools/order', label: 'Zamówienie' },
+      { href: '/tools/history', label: 'Historia' },
     ],
     []
   );
@@ -125,13 +125,13 @@ export default function TopBar() {
             <div className="row gap-2">
               <span
                 className={'badge ' + (isLive ? 'badge-live' : 'badge-ok')}
-                title={isLive ? 'Ordering against the live TI store' : 'Ordering against TI test orders'}
+                title={isLive ? 'Zamawianie w live sklepie TI' : 'Zamawianie w trybie testowym TI'}
               >
                 <span className="dot" />
                 {isLive ? 'LIVE' : 'TEST'}
               </span>
 
-              <button className="btn btn-ghost btn-sm" onClick={logout} disabled={busy} title="Sign out">
+              <button className="btn btn-ghost btn-sm" onClick={logout} disabled={busy} title="Wyloguj się">
                 {busy ? (
                   <span className="spinner spinner-ghost" />
                 ) : (
@@ -141,7 +141,7 @@ export default function TopBar() {
                     <line x1="21" y1="12" x2="9" y2="12" />
                   </svg>
                 )}
-                <span className="hide-sm">Sign out</span>
+                <span className="hide-sm">Wyloguj się</span>
               </button>
             </div>
           </>

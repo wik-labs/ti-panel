@@ -41,9 +41,9 @@ export default function GenericSearchPage() {
     });
 
     if (res.status === 429) {
-      setError('Rate limit exceeded. Please wait up to 4 hours and try again.');
+      setError('Osiągnięto limit żądań. Poczekaj do 4 godzin i spróbuj ponownie.');
     } else if (!res.ok) {
-      setError('No variants found for that generic number.');
+      setError('Nie znaleziono wariantów dla tego numeru ogólnego.');
     } else {
       const data = (await res.json()) as Variant[];
       setVariants(data);
@@ -55,10 +55,10 @@ export default function GenericSearchPage() {
   return (
     <div>
       <div style={{ marginBottom: 22, maxWidth: 560 }}>
-        <h1 className="h1" style={{ marginBottom: 8 }}>Search by generic number</h1>
+        <h1 className="h1" style={{ marginBottom: 8 }}>Szukaj po numerze ogólnym</h1>
         <p className="lead" style={{ fontSize: 14.5 }}>
-          Enter a TI generic part number (GPN) to list its variants, then open any of them in the
-          Inventory tool.
+          Wpisz ogólny numer części TI (GPN), aby wyświetlić jego warianty, a następnie otwórz dowolny
+          z nich w narzędziu Stanów.
         </p>
       </div>
 
@@ -73,14 +73,14 @@ export default function GenericSearchPage() {
             type="text"
             value={generic}
             onChange={(e) => setGeneric(e.target.value)}
-            placeholder="Enter generic part number — e.g. SN74HC00"
+            placeholder="Wpisz ogólny numer części — np. SN74HC00"
             className="input"
             style={{ flex: 1 }}
           />
         </div>
         <button onClick={searchGeneric} disabled={loading} className="btn btn-primary" style={{ minWidth: 120 }}>
           {loading && <span className="spinner" />}
-          {loading ? 'Searching…' : 'Search'}
+          {loading ? 'Wyszukiwanie…' : 'Szukaj'}
         </button>
       </form>
 
@@ -94,8 +94,8 @@ export default function GenericSearchPage() {
       {variants.length > 0 && (
         <div className="card card-flush">
           <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="h3">Variants ({variants.length})</span>
-            <span className="faint small">click one to open in Inventory</span>
+            <span className="h3">Warianty ({variants.length})</span>
+            <span className="faint small">kliknij, aby otworzyć w Stanach</span>
           </div>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {variants.map((v) => (

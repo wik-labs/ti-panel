@@ -316,7 +316,7 @@ export default function InventoryPage() {
           // oraz usuń ewentualny stary cache
           try { sessionStorage.removeItem(variantsCacheKey(input, ccy)); } catch {}
           await loadVariantsByGpn(input, true);
-          setInfoMsg(`Wpisano GPN („${input}”). Poniżej warianty (OPN) – kliknij „Load”, aby pobrać ceny i dostępność.`);
+          setInfoMsg(`Wpisano GPN („${input}”). Poniżej warianty (OPN) – kliknij „Wczytaj”, aby pobrać ceny i dostępność.`);
           return;
         }
 
@@ -356,17 +356,17 @@ export default function InventoryPage() {
       {/* Header */}
       <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
         <div>
-          <h1 className="h1" style={{ marginBottom: 4 }}>Inventory &amp; Pricing</h1>
+          <h1 className="h1" style={{ marginBottom: 4 }}>Stany i cenniki</h1>
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Look up a TI part number (OPN) or generic number (GPN) for stock and price breaks.
+            Sprawdź numer części TI (OPN) lub numer ogólny (GPN), aby zobaczyć dostępność i progi cenowe.
           </p>
         </div>
-        <button className="btn btn-sm" onClick={resetSearch} title="Reset search">
+        <button className="btn btn-sm" onClick={resetSearch} title="Wyczyść wyszukiwanie">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
             <path d="M3 3v5h5" />
           </svg>
-          Reset
+          Wyczyść
         </button>
       </div>
 
@@ -385,7 +385,7 @@ export default function InventoryPage() {
         <input
           value={pn}
           onChange={(e) => setPn(e.target.value)}
-          placeholder="TI part number (OPN) or GPN — e.g. SN74HC00N or SN74HC00"
+          placeholder="Numer części TI (OPN) lub GPN — np. SN74HC00N lub SN74HC00"
           className="input"
           style={{ flex: '1 1 320px', minWidth: 200 }}
         />
@@ -394,14 +394,14 @@ export default function InventoryPage() {
           onChange={(e) => setCcy(e.target.value)}
           className="select"
           style={{ width: 118 }}
-          aria-label="Currency"
+          aria-label="Waluta"
         >
           <option>USD</option>
           <option>EUR</option>
         </select>
         <button type="submit" className="btn btn-primary" disabled={loading} style={{ minWidth: 128 }}>
           {loading && <span className="spinner" />}
-          {loading ? 'Searching…' : 'Search'}
+          {loading ? 'Wyszukiwanie…' : 'Szukaj'}
         </button>
       </form>
 
@@ -418,7 +418,7 @@ export default function InventoryPage() {
         <div className="banner banner-error" style={{ marginBottom: 14 }}>
           <span className="ic">{WarnIcon}</span>
           <span>
-            <strong>Couldn’t load part.</strong> {err}
+            <strong>Nie udało się wczytać części.</strong> {err}
           </span>
         </div>
       )}
@@ -461,7 +461,7 @@ export default function InventoryPage() {
           <div className="row wrap" style={{ gap: 8, marginBottom: 18 }}>
             <span className={'badge ' + (data.quantity ? 'badge-ok' : 'badge-warn')}>
               <span className="dot" />
-              {data.quantity != null ? `${data.quantity.toLocaleString()} available` : 'No stock'}
+              {data.quantity != null ? `${data.quantity.toLocaleString()} dostępne` : 'Brak na stanie'}
             </span>
             {data.minimumOrderQuantity != null && <span className="badge">MOQ {data.minimumOrderQuantity}</span>}
             {data.standardPackQuantity != null && <span className="badge">SPQ {data.standardPackQuantity}</span>}
@@ -469,12 +469,12 @@ export default function InventoryPage() {
 
           {/* Pola opisowe */}
           <div className="grid-auto" style={{ marginBottom: 18 }}>
-            <SpecField label="Package type" value={data.packageType} />
-            <SpecField label="Carrier" value={data.packageCarrier} />
-            <SpecField label="Pin count" value={data.pinCount} />
+            <SpecField label="Typ obudowy" value={data.packageType} />
+            <SpecField label="Forma pakowania" value={data.packageCarrier} />
+            <SpecField label="Liczba wyprowadzeń" value={data.pinCount} />
             <SpecField label="ECCN" value={data.exportControlClassificationNumber} />
-            <SpecField label="HTS code" value={data.htsCode} />
-            <SpecField label="Custom reel" value={data.customReel ? 'Yes' : 'No'} />
+            <SpecField label="Kod HTS" value={data.htsCode} />
+            <SpecField label="Niestandardowa szpulka" value={data.customReel ? 'Tak' : 'Nie'} />
           </div>
 
           {/* Buy now */}
@@ -486,7 +486,7 @@ export default function InventoryPage() {
               className="row gap-2"
               style={{ display: 'inline-flex', fontSize: 14, fontWeight: 540, marginBottom: 20 }}
             >
-              Open on ti.com
+              Otwórz na ti.com
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                 <polyline points="15 3 21 3 21 9" />
@@ -499,8 +499,8 @@ export default function InventoryPage() {
           <div className="panel" style={{ marginTop: data.buyNowUrl ? 0 : 0 }}>
             <div className="row spread" style={{ marginBottom: 12 }}>
               <div>
-                <div className="h3" style={{ marginBottom: 3 }}>Price breaks</div>
-                <span className="faint small">Volume tiers in {ccy}</span>
+                <div className="h3" style={{ marginBottom: 3 }}>Progi cenowe</div>
+                <span className="faint small">Progi ilościowe w {ccy}</span>
               </div>
             </div>
 
@@ -508,8 +508,8 @@ export default function InventoryPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th style={{ width: 180 }}>From quantity</th>
-                    <th>Unit price</th>
+                    <th style={{ width: 180 }}>Od ilości</th>
+                    <th>Cena jedn.</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -520,7 +520,7 @@ export default function InventoryPage() {
                     </tr>
                   )) ?? (
                     <tr>
-                      <td colSpan={2} className="muted">No pricing available.</td>
+                      <td colSpan={2} className="muted">Brak danych cenowych.</td>
                     </tr>
                   )}
                 </tbody>
@@ -530,16 +530,16 @@ export default function InventoryPage() {
             {/* Quick calc + Add to Order */}
             <div className="row wrap" style={{ gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
               <div className="row" style={{ gap: 8 }}>
-                <span className="label" style={{ marginBottom: 0 }}>Qty</span>
+                <span className="label" style={{ marginBottom: 0 }}>Ilość</span>
                 <QtyInput value={addQty} onCommit={setAddQty} />
               </div>
               <div className="row" style={{ gap: 16 }}>
                 <div>
-                  <div className="faint small">Unit</div>
+                  <div className="faint small">Jedn.</div>
                   <div className="tnum" style={{ fontWeight: 600, fontSize: 15 }}>{unitPrice != null ? fmt(unitPrice, ccy) : '—'}</div>
                 </div>
                 <div>
-                  <div className="faint small">Total</div>
+                  <div className="faint small">Razem</div>
                   <div className="tnum" style={{ fontWeight: 600, fontSize: 15 }}>{totalPrice != null ? fmt(totalPrice, ccy) : '—'}</div>
                 </div>
               </div>
@@ -556,7 +556,7 @@ export default function InventoryPage() {
                 style={{ marginLeft: 'auto' }}
               >
                 {CheckIcon}
-                Add to Order
+                Dodaj do zamówienia
               </button>
             </div>
           </div>
@@ -587,9 +587,9 @@ export default function InventoryPage() {
                   loadVariantsByGpn(g, true); // FORCE
                 }}
                 className="btn btn-sm"
-                title="Force reload variants (ignore cache)"
+                title="Wymuś odświeżenie wariantów (zignoruj cache)"
               >
-                Reload
+                Odśwież
               </button>
               <button
                 onClick={() => {
@@ -600,28 +600,28 @@ export default function InventoryPage() {
                   setInfoMsg(`Cache wariantów dla „${g}” wyczyszczony.`);
                 }}
                 className="btn btn-ghost btn-sm"
-                title="Clear variants cache"
+                title="Wyczyść cache wariantów"
               >
-                Clear cache
+                Wyczyść cache
               </button>
             </div>
           </div>
 
           {variantsLoading && (
             <div className="row" style={{ gap: 10, color: 'var(--text-2)' }}>
-              <span className="spinner spinner-ghost" /> Loading variants…
+              <span className="spinner spinner-ghost" /> Wczytywanie wariantów…
             </div>
           )}
 
           {variantsErr && (
             <div className="banner banner-error">
               <span className="ic">{WarnIcon}</span>
-              <span>Variants error: {variantsErr}</span>
+              <span>Błąd wariantów: {variantsErr}</span>
             </div>
           )}
 
           {!variantsLoading && !variantsErr && variants.length === 0 && (
-            <div className="muted">No variants found.</div>
+            <div className="muted">Nie znaleziono wariantów.</div>
           )}
 
           {variants.length > 0 && (
@@ -629,12 +629,12 @@ export default function InventoryPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Part number</th>
-                    <th style={{ textAlign: 'right' }}>Price ({ccy})</th>
+                    <th>Nr części</th>
+                    <th style={{ textAlign: 'right' }}>Cena ({ccy})</th>
                     <th style={{ textAlign: 'right' }}>MOQ</th>
                     <th style={{ textAlign: 'right' }}>SPQ</th>
-                    <th style={{ textAlign: 'right' }}>Available</th>
-                    <th style={{ textAlign: 'right' }}>Custom reel</th>
+                    <th style={{ textAlign: 'right' }}>Dostępne</th>
+                    <th style={{ textAlign: 'right' }}>Szpulka</th>
                     <th />
                   </tr>
                 </thead>
@@ -654,7 +654,7 @@ export default function InventoryPage() {
                         {v.quantity != null ? v.quantity.toLocaleString('en-US') : '—'}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        {v.customReel == null ? <span className="faint">—</span> : v.customReel ? 'Yes' : 'No'}
+                        {v.customReel == null ? <span className="faint">—</span> : v.customReel ? 'Tak' : 'Nie'}
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <button
@@ -663,9 +663,9 @@ export default function InventoryPage() {
                             await fetchPart(undefined, v.tiPartNumber); // pobierz pełne info dla tego OPN
                           }}
                           className="btn btn-sm"
-                          title="Open full info for this OPN"
+                          title="Otwórz pełne dane dla tego OPN"
                         >
-                          Load
+                          Wczytaj
                         </button>
                       </td>
                     </tr>

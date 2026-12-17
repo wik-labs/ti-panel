@@ -107,7 +107,7 @@ function priceForQty(tier: PricingTier | undefined, qty: number): number | undef
 async function fetchInventory(pn: string, ccy: string) {
   const r = await fetch(`/api/ti-inventory/part?pn=${encodeURIComponent(pn)}&ccy=${ccy}`);
   const j = await r.json();
-  if (!r.ok || !j.ok) throw new Error(j?.error ?? 'Inventory fetch failed');
+  if (!r.ok || !j.ok) throw new Error(j?.error ?? 'Błąd odczytu stanu');
   return j.data as InventoryPart;
 }
 
@@ -140,10 +140,10 @@ function extractTiErrorMessage(json: any, fallback: string, status?: number) {
 
   const prefix =
     status && status >= 500
-      ? `TI service issue (HTTP ${status})`
+      ? `Problem usługi TI (HTTP ${status})`
       : status
-      ? `TI error (HTTP ${status})`
-      : `TI error`;
+      ? `Błąd TI (HTTP ${status})`
+      : `Błąd TI`;
 
   return msgs.length ? `${prefix}: ${msgs.join(' | ')}` : `${prefix}: ${fallback}`;
 }
@@ -180,6 +180,14 @@ function pushRecent(rec: RecentOrder) {
   const cur = loadRecents();
   const filtered = cur.filter((r) => r.order !== rec.order);
   saveRecents([rec, ...filtered]);
+}
+
+function linesLabel(n: number) {
+  if (n === 1) return 'pozycja';
+  const d10 = n % 10;
+  const d100 = n % 100;
+  if (d10 >= 2 && d10 <= 4 && (d100 < 12 || d100 > 14)) return 'pozycje';
+  return 'pozycji';
 }
 
 /* ─────────── Icons ─────────── */
@@ -406,7 +414,7 @@ export default function OrderPage() {
       setLastOrder(orderNo);
       setConfirming(false);
     } catch (e: any) {
-      setCreateErr(e?.message ?? 'Create failed');
+      setCreateErr(e?.message ?? 'Tworzenie nie powiodło się');
     } finally {
       setCreateBusy(false);
     }
@@ -421,7 +429,7 @@ export default function OrderPage() {
     try {
       const r = await fetch(`/api/ti-order/${encodeURIComponent(orderId.trim())}`);
       const text = await r.text();
-      const j = text ? JSON.parse(text) : { ok: false, error: 'empty response' };
+      const j = text ? JSON.parse(text) : { ok: false, error: 'pusta odpowiedź' };
 
       if (!r.ok || !j.ok) {
         const msg = extractTiErrorMessage(j, text || `HTTP ${r.status}`, j?.status ?? r.status);
@@ -429,7 +437,7 @@ export default function OrderPage() {
       }
 
       const normalized = normalizeToOrderInfo(j.result) ?? normalizeToOrderInfo(j) ?? null;
-      if (!normalized?.orderInfo) throw new Error('Unexpected retrieve payload');
+      if (!normalized?.orderInfo) throw new Error('Nieoczekiwana odpowiedź odczytu');
       setRetrieveRes(normalized);
 
       // dołóż do recents (jeśli nie było)
@@ -437,7 +445,7 @@ export default function OrderPage() {
       pushRecent({ order: orderId.trim(), date: new Date().toISOString(), total });
       setHistory(loadRecents());
     } catch (e: any) {
-      setRetrieveErr(e?.message ?? 'Retrieve failed');
+      setRetrieveErr(e?.message ?? 'Odczyt nie powiódł się');
     } finally {
       setRetrieveBusy(false);
     }
@@ -463,13 +471,13 @@ export default function OrderPage() {
       {/* Header */}
       <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
         <div>
-          <h1 className="h1" style={{ marginBottom: 4 }}>Order</h1>
+          <h1 className="h1" style={{ marginBottom: 4 }}>Zamówienie</h1>
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Build a cart, review it, then place or retrieve orders through the Store API.
+            Utwórz koszyk, przejrzyj go, a następnie złóż lub odczytaj zamówienie przez Store API.
           </p>
         </div>
         <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-          <ModeBadge title="Order mode" />
+          <ModeBadge title="Tryb zamówień" />
           <span className="faint small hide-sm">
             endpoint <code>{ENDPOINT}</code>
           </span>
@@ -479,12 +487,12 @@ export default function OrderPage() {
       {/* FORM */}
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="card-head" style={{ marginBottom: 14 }}>
-          <h2 className="h2">Checkout &amp; header</h2>
+          <h2 className="h2">Rozliczenie i nagłówek</h2>
         </div>
 
         <div className="grid-2">
           <div>
-            <label className="label" htmlFor="checkout-profile">Checkout profile</label>
+            <label className="label" htmlFor="checkout-profile">Profil rozliczeniowy</label>
             <select
               id="checkout-profile"
               className="select"
@@ -493,7 +501,7 @@ export default function OrderPage() {
             >
               {profiles.map((p) => (
                 <option key={p.checkoutProfileId} value={p.checkoutProfileId}>
-                  {p.checkoutProfileName ?? p.checkoutProfileId} — ship:{p.shippingAddressName ?? '—'} / bill:
+                  {p.checkoutProfileName ?? p.checkoutProfileId} — wysyłka:{p.shippingAddressName ?? '—'} / faktura:
                   {p.billingAddressName ?? '—'}
                 </option>
               ))}
@@ -502,16 +510,16 @@ export default function OrderPage() {
 
           <div style={{ display: 'grid', gap: 14 }}>
             <div>
-              <label className="label" htmlFor="customer-po">Customer PO</label>
+              <label className="label" htmlFor="customer-po">PO klienta</label>
               <input id="customer-po" className="input" value={customerPO} onChange={(e) => setCustomerPO(e.target.value)} />
             </div>
             <div>
-              <label className="label" htmlFor="comment">Comment</label>
+              <label className="label" htmlFor="comment">Komentarz</label>
               <input id="comment" className="input" value={comment} onChange={(e) => setComment(e.target.value)} />
             </div>
             <label className="check" style={{ marginTop: 2 }}>
               <input type="checkbox" checked={expedite} onChange={(e) => setExpedite(e.target.checked)} />
-              Expedite shipping
+              Pilna wysyłka
             </label>
           </div>
         </div>
@@ -520,8 +528,8 @@ export default function OrderPage() {
       {/* LINES */}
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="card-head" style={{ marginBottom: 14 }}>
-          <h2 className="h2">Line items</h2>
-          <span className="badge">{lines.length} {lines.length === 1 ? 'line' : 'lines'}</span>
+          <h2 className="h2">Pozycje</h2>
+          <span className="badge">{lines.length} {linesLabel(lines.length)}</span>
         </div>
 
         {/* add manual line */}
@@ -531,7 +539,7 @@ export default function OrderPage() {
           style={{ gap: 10, marginBottom: 16, alignItems: 'center' }}
         >
           <input
-            placeholder="TI part number (e.g. SN74HC00N)"
+            placeholder="Numer części TI (np. SN74HC00N)"
             value={newPn}
             onChange={(e) => setNewPn(e.target.value)}
             className="input"
@@ -540,7 +548,7 @@ export default function OrderPage() {
           <QtyInput value={newQty} onCommit={setNewQty} style={{ width: 92 }} />
           <button type="submit" className="btn btn-primary" disabled={addBusy}>
             {addBusy ? <span className="spinner" /> : PlusIcon}
-            {addBusy ? 'Adding…' : 'Add line'}
+            {addBusy ? 'Dodawanie…' : 'Dodaj pozycję'}
           </button>
         </form>
 
@@ -550,12 +558,12 @@ export default function OrderPage() {
             <thead>
               <tr>
                 <th style={{ width: 44 }}>#</th>
-                <th>Part</th>
-                <th>Description</th>
-                <th style={{ textAlign: 'right' }}>Avail</th>
-                <th style={{ textAlign: 'right', width: 116 }}>Qty</th>
-                <th style={{ textAlign: 'right' }}>Unit</th>
-                <th style={{ textAlign: 'right' }}>Net</th>
+                <th>Część</th>
+                <th>Opis</th>
+                <th style={{ textAlign: 'right' }}>Dostępne</th>
+                <th style={{ textAlign: 'right', width: 116 }}>Ilość</th>
+                <th style={{ textAlign: 'right' }}>Jedn.</th>
+                <th style={{ textAlign: 'right' }}>Netto</th>
                 <th />
               </tr>
             </thead>
@@ -564,7 +572,7 @@ export default function OrderPage() {
                 <tr>
                   <td colSpan={8}>
                     <div className="muted" style={{ padding: '6px 0' }}>
-                      Cart is empty — add a part number above, or from the Inventory tool.
+                      Koszyk jest pusty — dodaj numer części powyżej albo z narzędzia Stanów.
                     </div>
                   </td>
                 </tr>
@@ -581,7 +589,7 @@ export default function OrderPage() {
                   <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(l.unit, l.currency)}</td>
                   <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(l.net, l.currency)}</td>
                   <td style={{ textAlign: 'right' }}>
-                    <button onClick={() => removeLine(i)} className="btn btn-ghost btn-sm" title="Remove line">
+                    <button onClick={() => removeLine(i)} className="btn btn-ghost btn-sm" title="Usuń pozycję">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <path d="M3 6h18" />
                         <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -594,7 +602,7 @@ export default function OrderPage() {
             {lines.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'right' }}>Subtotal</td>
+                  <td colSpan={6} style={{ textAlign: 'right' }}>Suma częściowa</td>
                   <td className="tnum" style={{ textAlign: 'right', fontSize: 15 }}>{fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')}</td>
                   <td />
                 </tr>
@@ -607,9 +615,9 @@ export default function OrderPage() {
       {/* ACTIONS */}
       <div className="row wrap" style={{ gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
         <button onClick={openConfirmation} disabled={!canCreate} className="btn btn-primary btn-lg">
-          Review order
+          Przegląd zamówienia
         </button>
-        <span className="faint small">Nothing is sent to TI until you confirm in the review panel.</span>
+        <span className="faint small">Nic nie jest wysyłane do TI, dopóki nie potwierdzisz w panelu podsumowania.</span>
       </div>
 
       {createErr && <ErrorBanner>{createErr}</ErrorBanner>}
@@ -618,20 +626,20 @@ export default function OrderPage() {
       {createRes?.orderInfo && (
         <section className="card" style={{ marginBottom: 16 }}>
           <div className="card-head">
-            <h2 className="h2">Order placed</h2>
+            <h2 className="h2">Zamówienie złożone</h2>
             <span className={'badge ' + MODE_CLASS}>via {ENDPOINT}</span>
           </div>
 
           <div className="row wrap" style={{ gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
             <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-              <span className="muted">Order #</span>
+              <span className="muted">Nr zamówienia</span>
               <code style={{ fontSize: 15, fontWeight: 600 }}>{createRes.orderInfo.orderNumber ?? '—'}</code>
             </div>
             <button
               onClick={() => navigator.clipboard.writeText(createRes.orderInfo?.orderNumber ?? '')}
               className="btn btn-sm"
             >
-              Copy
+              Kopiuj
             </button>
           </div>
 
@@ -639,18 +647,18 @@ export default function OrderPage() {
             <CardKV
               title="Status"
               rows={[
-                ['Order status', createRes.orderInfo.orderStatus ?? '—'],
-                ['Date', createRes.orderInfo.orderDate ? new Date(createRes.orderInfo.orderDate).toLocaleString() : '—'],
+                ['Status zamówienia', createRes.orderInfo.orderStatus ?? '—'],
+                ['Data', createRes.orderInfo.orderDate ? new Date(createRes.orderInfo.orderDate).toLocaleString() : '—'],
                 ['PO', createRes.orderInfo.customerPurchaseOrderNumber ?? '—'],
               ]}
             />
             <CardKV
-              title="Totals"
+              title="Sumy"
               rows={[
-                ['Subtotal', fmtMoney(createRes.orderInfo.totalOrderSummary?.subTotal, createRes.orderInfo.currencyCode)],
-                ['Shipping (est.)', fmtMoney(createRes.orderInfo.totalOrderSummary?.estimatedShippingCost ?? undefined, createRes.orderInfo.currencyCode)],
-                ['Taxes (est.)', fmtMoney(createRes.orderInfo.totalOrderSummary?.estimatedTaxes ?? undefined, createRes.orderInfo.currencyCode)],
-                ['Order total', fmtMoney(createRes.orderInfo.totalOrderSummary?.orderTotal, createRes.orderInfo.currencyCode)],
+                ['Suma częściowa', fmtMoney(createRes.orderInfo.totalOrderSummary?.subTotal, createRes.orderInfo.currencyCode)],
+                ['Wysyłka (szac.)', fmtMoney(createRes.orderInfo.totalOrderSummary?.estimatedShippingCost ?? undefined, createRes.orderInfo.currencyCode)],
+                ['Podatki (szac.)', fmtMoney(createRes.orderInfo.totalOrderSummary?.estimatedTaxes ?? undefined, createRes.orderInfo.currencyCode)],
+                ['Razem', fmtMoney(createRes.orderInfo.totalOrderSummary?.orderTotal, createRes.orderInfo.currencyCode)],
               ]}
             />
           </div>
@@ -662,11 +670,11 @@ export default function OrderPage() {
       {/* RETRIEVE */}
       <section className="card" style={{ marginBottom: 16 }}>
         <div className="card-head" style={{ marginBottom: 14 }}>
-          <h2 className="h2">Retrieve</h2>
+          <h2 className="h2">Odczyt zamówienia</h2>
         </div>
         <div className="row wrap" style={{ gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
           <input
-            placeholder="Order number (e.g. T05979925)"
+            placeholder="Numer zamówienia (np. T05979925)"
             value={lastOrder}
             onChange={(e) => setLastOrder(e.target.value)}
             className="input"
@@ -674,7 +682,7 @@ export default function OrderPage() {
           />
           <button onClick={() => onRetrieve(lastOrder)} disabled={retrieveBusy} className="btn">
             {retrieveBusy && <span className="spinner spinner-ghost" />}
-            {retrieveBusy ? 'Retrieving…' : 'Retrieve order'}
+            {retrieveBusy ? 'Odczytywanie…' : 'Odczytaj zamówienie'}
           </button>
         </div>
 
@@ -683,12 +691,12 @@ export default function OrderPage() {
         {retrieveRes?.orderInfo && (
           <div style={{ marginTop: 14 }}>
             <CardKV
-              title={`Order ${retrieveRes.orderInfo.orderNumber ?? ''}`}
+              title={`Zamówienie ${retrieveRes.orderInfo.orderNumber ?? ''}`}
               rows={[
                 ['Status', retrieveRes.orderInfo.orderStatus ?? '—'],
-                ['Date', retrieveRes.orderInfo.orderDate ? new Date(retrieveRes.orderInfo.orderDate).toLocaleString() : '—'],
-                ['Currency', retrieveRes.orderInfo.currencyCode ?? '—'],
-                ['Total', fmtMoney(retrieveRes.orderInfo.totalOrderSummary?.orderTotal, retrieveRes.orderInfo.currencyCode)],
+                ['Data', retrieveRes.orderInfo.orderDate ? new Date(retrieveRes.orderInfo.orderDate).toLocaleString() : '—'],
+                ['Waluta', retrieveRes.orderInfo.currencyCode ?? '—'],
+                ['Razem', fmtMoney(retrieveRes.orderInfo.totalOrderSummary?.orderTotal, retrieveRes.orderInfo.currencyCode)],
               ]}
             />
             <div style={{ marginTop: 16 }}>
@@ -702,16 +710,16 @@ export default function OrderPage() {
       {history.length > 0 && (
         <section className="card" style={{ marginBottom: 16 }}>
           <div className="card-head" style={{ marginBottom: 14 }}>
-            <h2 className="h2">Recent orders</h2>
-            <span className="faint small">stored locally in this browser</span>
+            <h2 className="h2">Ostatnie zamówienia</h2>
+            <span className="faint small">zapisane lokalnie w tej przeglądarce</span>
           </div>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Order #</th>
-                  <th>Date</th>
-                  <th style={{ textAlign: 'right' }}>Total</th>
+                  <th>Nr zamówienia</th>
+                  <th>Data</th>
+                  <th style={{ textAlign: 'right' }}>Razem</th>
                   <th />
                 </tr>
               </thead>
@@ -729,7 +737,7 @@ export default function OrderPage() {
                         }}
                         className="btn btn-sm"
                       >
-                        Retrieve
+                        Odczytaj
                       </button>
                     </td>
                   </tr>
@@ -752,13 +760,13 @@ export default function OrderPage() {
             className="dialog"
             role="dialog"
             aria-modal="true"
-            aria-label="Order confirmation"
+            aria-label="Potwierdzenie zamówienia"
           >
             {/* HEADER */}
             <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid var(--line)' }}>
               <div className="row wrap" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <h2 className="h2">Review &amp; place order</h2>
-                <ModeBadge title="Order mode" />
+                <h2 className="h2">Przegląd i złożenie zamówienia</h2>
+                <ModeBadge title="Tryb zamówień" />
                 <span className="faint small hide-sm">
                   endpoint <code>{ENDPOINT}</code>
                 </span>
@@ -767,7 +775,7 @@ export default function OrderPage() {
                   style={{ marginLeft: 'auto' }}
                   onClick={closeConfirmation}
                   disabled={createBusy}
-                  aria-label="Close"
+                  aria-label="Zamknij"
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="18" y1="6" x2="6" y2="18" />
@@ -776,7 +784,7 @@ export default function OrderPage() {
                 </button>
               </div>
               <p style={{ margin: '10px 0 0', color: 'var(--text-2)', fontSize: 13.5 }}>
-                The order has <b>not been placed yet</b>. Confirming sends it to TI and finalizes the purchase.
+                Zamówienie <b>nie zostało jeszcze złożone</b>. Potwierdzenie wysyła je do TI i finalizuje zakup.
               </p>
             </div>
 
@@ -784,7 +792,7 @@ export default function OrderPage() {
             {isLive && (
               <div className="banner banner-error" style={{ margin: '16px 22px 0', borderRadius: 'var(--r-md)' }}>
                 <span className="ic">{WarnIcon}</span>
-                <span><b>LIVE mode</b> — confirming places a real, billable order with TI.</span>
+                <span><b>Tryb LIVE</b> — potwierdzenie składa realne, opłacalne zamówienie w TI.</span>
               </div>
             )}
 
@@ -792,39 +800,39 @@ export default function OrderPage() {
             <div style={{ padding: 22, display: 'grid', gap: 16 }}>
               <div className="grid-2">
                 <CardKV
-                  title="Order header"
+                  title="Nagłówek zamówienia"
                   rows={[
-                    ['Checkout profile', selectedProfile?.checkoutProfileName ?? profileId ?? '—'],
-                    ['Ship to', selectedProfile?.shippingAddressName ?? '—'],
-                    ['Bill to', selectedProfile?.billingAddressName ?? '—'],
-                    ['Customer PO', previewPO || '—'],
-                    ['Comment', comment.trim() ? comment : '—'],
-                    ['Expedite shipping', expedite ? 'Yes' : 'No'],
+                    ['Profil rozliczeniowy', selectedProfile?.checkoutProfileName ?? profileId ?? '—'],
+                    ['Adres wysyłki', selectedProfile?.shippingAddressName ?? '—'],
+                    ['Adres rozliczenia', selectedProfile?.billingAddressName ?? '—'],
+                    ['PO klienta', previewPO || '—'],
+                    ['Komentarz', comment.trim() ? comment : '—'],
+                    ['Pilna wysyłka', expedite ? 'Tak' : 'Nie'],
                   ]}
                 />
                 <CardKV
-                  title="Totals"
+                  title="Sumy"
                   rows={[
-                    ['Line count', String(lines.length)],
-                    ['Units', String(lines.reduce((s, l) => s + (l.quantity || 0), 0))],
-                    ['Currency', lines[0]?.currency ?? 'USD'],
-                    ['Subtotal', fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')],
+                    ['Liczba pozycji', String(lines.length)],
+                    ['Liczba sztuk', String(lines.reduce((s, l) => s + (l.quantity || 0), 0))],
+                    ['Waluta', lines[0]?.currency ?? 'USD'],
+                    ['Suma częściowa', fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')],
                   ]}
                 />
               </div>
 
               <div>
-                <div className="h3" style={{ marginBottom: 8 }}>Line items</div>
+                <div className="h3" style={{ marginBottom: 8 }}>Pozycje</div>
                 <div className="table-wrap">
                   <table className="table">
                     <thead>
                       <tr>
                         <th style={{ width: 40 }}>#</th>
-                        <th>Part</th>
-                        <th>Description</th>
-                        <th style={{ textAlign: 'right' }}>Qty</th>
-                        <th style={{ textAlign: 'right' }}>Unit</th>
-                        <th style={{ textAlign: 'right' }}>Net</th>
+                        <th>Część</th>
+                        <th>Opis</th>
+                        <th style={{ textAlign: 'right' }}>Ilość</th>
+                        <th style={{ textAlign: 'right' }}>Jedn.</th>
+                        <th style={{ textAlign: 'right' }}>Netto</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -846,10 +854,10 @@ export default function OrderPage() {
               {createErr && <ErrorBanner>{createErr}</ErrorBanner>}
 
               <div className="row spread" style={{ gap: 10, alignItems: 'center' }}>
-                <span className="faint small">Press <span className="kbd">Esc</span> to edit</span>
+                <span className="faint small">Naciśnij <span className="kbd">Esc</span>, aby edytować</span>
                 <div className="row" style={{ gap: 10 }}>
                   <button onClick={closeConfirmation} disabled={createBusy} className="btn">
-                    Edit order
+                    Edytuj zamówienie
                   </button>
                   <button
                     onClick={placeOrder}
@@ -857,7 +865,7 @@ export default function OrderPage() {
                     className={'btn btn-lg ' + (isLive ? 'btn-danger' : 'btn-primary')}
                   >
                     {createBusy && <span className="spinner" />}
-                    {createBusy ? 'Placing order…' : `Confirm & place order (${mode.toUpperCase()})`}
+                    {createBusy ? 'Składanie zamówienia…' : `Potwierdź i złóż (${mode.toUpperCase()})`}
                   </button>
                 </div>
               </div>
@@ -899,17 +907,17 @@ function ErrorBanner({ children }: { children: React.ReactNode }) {
 function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
   return (
     <div>
-      <div className="h3" style={{ marginBottom: 8 }}>Items</div>
+      <div className="h3" style={{ marginBottom: 8 }}>Pozycje</div>
       <div className="table-wrap">
         <table className="table">
           <thead>
             <tr>
               <th style={{ width: 44 }}>#</th>
-              <th>Part</th>
-              <th>Description</th>
-              <th style={{ textAlign: 'right' }}>Qty</th>
-              <th style={{ textAlign: 'right' }}>Unit</th>
-              <th style={{ textAlign: 'right' }}>Net</th>
+              <th>Część</th>
+              <th>Opis</th>
+              <th style={{ textAlign: 'right' }}>Ilość</th>
+              <th style={{ textAlign: 'right' }}>Jedn.</th>
+              <th style={{ textAlign: 'right' }}>Netto</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -933,7 +941,7 @@ function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
             ))}
             {(orderInfo.lineItems ?? []).length === 0 && (
               <tr>
-                <td colSpan={7} className="muted">No line items.</td>
+                <td colSpan={7} className="muted">Brak pozycji.</td>
               </tr>
             )}
           </tbody>

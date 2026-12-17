@@ -21,10 +21,10 @@ export default function LoginPage() {
         body: JSON.stringify({ username, password }),
       });
       const json = await res.json();
-      if (!res.ok || !json?.ok) throw new Error(json?.error ?? 'Login failed');
+      if (!res.ok || !json?.ok) throw new Error(json?.error ?? 'Logowanie nie powiodło się');
       router.push('/');
     } catch (e: any) {
-      setErr(e?.message ?? 'Login failed');
+      setErr(e?.message ?? 'Logowanie nie powiodło się');
     } finally {
       setLoading(false);
     }
@@ -71,14 +71,14 @@ export default function LoginPage() {
             TI
           </span>
           <div style={{ textAlign: 'center' }}>
-            <h1 className="h1" style={{ fontSize: 21, marginBottom: 3 }}>Welcome back</h1>
-            <p className="muted small" style={{ margin: 0 }}>Sign in to your TI-Panel workspace</p>
+            <h1 className="h1" style={{ fontSize: 21, marginBottom: 3 }}>Witaj ponownie</h1>
+            <p className="muted small" style={{ margin: 0 }}>Zaloguj się do swojego panelu TI-Panel</p>
           </div>
         </div>
 
         <form onSubmit={onSubmit} style={{ display: 'grid', gap: 15 }}>
           <label style={{ display: 'grid', gap: 7 }}>
-            <span className="label" style={{ marginBottom: 0 }}>Username</span>
+            <span className="label" style={{ marginBottom: 0 }}>Nazwa użytkownika</span>
             <input
               id="login-username"
               name="username"
@@ -92,7 +92,7 @@ export default function LoginPage() {
           </label>
 
           <label style={{ display: 'grid', gap: 7 }}>
-            <span className="label" style={{ marginBottom: 0 }}>Password</span>
+            <span className="label" style={{ marginBottom: 0 }}>Hasło</span>
             <input
               id="login-password"
               name="password"
@@ -120,7 +120,7 @@ export default function LoginPage() {
 
           <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={disabled} style={{ marginTop: 4 }}>
             {loading && <span className="spinner" />}
-            {loading ? 'Signing in…' : 'Sign in'}
+            {loading ? 'Logowanie…' : 'Zaloguj się'}
           </button>
         </form>
       </div>

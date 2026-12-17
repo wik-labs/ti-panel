@@ -58,7 +58,7 @@ function Card({
         <p className="lead" style={{ fontSize: 13.5, marginBottom: 0 }}>{desc}</p>
       </div>
       <span className="row gap-2" style={{ color: 'var(--accent)', fontSize: 13.5, fontWeight: 560, marginTop: 2 }}>
-        Open
+        Otwórz
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <line x1="5" y1="12" x2="19" y2="12" />
           <polyline points="12 5 19 12 12 19" />
@@ -78,13 +78,13 @@ export default function HomePage() {
     <div>
       {/* Hero */}
       <div style={{ marginBottom: 30, maxWidth: 640 }}>
-        <div className="kicker" style={{ marginBottom: 10 }}>Store API console</div>
+        <div className="kicker" style={{ marginBottom: 10 }}>Konsola Store API</div>
         <h1 className="h1" style={{ fontSize: 34, marginBottom: 12 }}>
-          Everything you need to buy from TI, in one place.
+          Wszystko, czego potrzebujesz do zakupów w TI, w jednym miejscu.
         </h1>
         <p className="lead" style={{ fontSize: 15.5 }}>
-          Search parts, check live stock and price breaks, build an order and track it end-to-end —
-          shipping, invoices and documents included.
+          Szukaj części, sprawdzaj dostępność i progi cenowe, składasz zamówienie i śledzisz je krok po kroku —
+          wraz z wysyłką, fakturami i dokumentami.
         </p>
       </div>
 
@@ -97,8 +97,8 @@ export default function HomePage() {
         }}
       >
         <Card
-          title="Inventory & Pricing"
-          desc="Check availability and price tiers for any TI part. Drop lines straight into your order."
+          title="Stany i cenniki"
+          desc="Sprawdź dostępność i progi cenowe dowolnej części TI. Dodawaj pozycje bezpośrednio do zamówienia."
           href="/tools/inventory"
           icon={
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -109,8 +109,8 @@ export default function HomePage() {
           }
         />
         <Card
-          title="Order"
-          desc={isProd ? 'Place a real order via the Store API — create, then retrieve.' : 'Place a test order via the Store API — create, then retrieve.'}
+          title="Zamówienie"
+          desc={isProd ? 'Złóż realne zamówienie przez Store API — utwórz, potem odczytaj.' : 'Złóż zamówienie testowe przez Store API — utwórz, potem odczytaj.'}
           href="/tools/order"
           badge={{ label: isProd ? 'LIVE' : 'TEST', live: isProd }}
           icon={
@@ -122,8 +122,8 @@ export default function HomePage() {
           }
         />
         <Card
-          title="History & Tracking"
-          desc="Re-open any order, follow shipments (ASN) and download financial documents as PDF."
+          title="Historia i śledzenie"
+          desc="Otwórz ponownie dowolne zamówienie, śledź wysyłki (ASN) i pobieraj dokumenty finansowe w PDF."
           href="/tools/history"
           icon={
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">

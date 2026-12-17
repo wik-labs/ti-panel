@@ -92,7 +92,7 @@ export default function HistoryPage() {
       // 1) Order retrieve – używamy istniejącego API z Twojej aplikacji
       const r1 = await fetch(`/api/ti-order/${encodeURIComponent(id)}`);
       const j1 = await r1.json();
-      if (!r1.ok || !j1?.ok) throw new Error(j1?.error ? JSON.stringify(j1.error) : 'Order retrieve failed');
+      if (!r1.ok || !j1?.ok) throw new Error(j1?.error ? JSON.stringify(j1.error) : 'Błąd odczytu zamówienia');
       const summary: OrderSummary = j1.result ?? j1.data ?? j1;
       setOrder(summary);
 
@@ -116,7 +116,7 @@ export default function HistoryPage() {
         }
       } catch {}
     } catch (e: any) {
-      setErr(e?.message ?? 'Load failed');
+      setErr(e?.message ?? 'Wczytywanie nie powiodło się');
     } finally {
       setLoading(false);
     }
@@ -139,9 +139,9 @@ export default function HistoryPage() {
       {/* Header */}
       <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
         <div>
-          <h1 className="h1" style={{ marginBottom: 4 }}>History &amp; Tracking</h1>
+          <h1 className="h1" style={{ marginBottom: 4 }}>Historia i śledzenie</h1>
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Re-open any order to see its lines, shipments (ASN) and financial documents.
+            Otwórz ponownie dowolne zamówienie, aby zobaczyć jego pozycje, wysyłki (ASN) i dokumenty finansowe.
           </p>
         </div>
       </div>
@@ -155,20 +155,20 @@ export default function HistoryPage() {
         <input
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
-          placeholder="Order number — e.g. T05980912"
+          placeholder="Numer zamówienia — np. T05980912"
           className="input"
           style={{ flex: '1 1 260px', minWidth: 180 }}
         />
         <button type="submit" disabled={loading} className="btn btn-primary" style={{ minWidth: 116 }}>
           {loading && <span className="spinner" />}
-          {loading ? 'Loading…' : 'Load order'}
+          {loading ? 'Wczytywanie…' : 'Wczytaj zamówienie'}
         </button>
       </form>
 
       {/* Recent */}
       {recent.length > 0 && (
         <div style={{ marginBottom: 16 }}>
-          <div className="faint small" style={{ marginBottom: 8 }}>Recent</div>
+          <div className="faint small" style={{ marginBottom: 8 }}>Ostatnie</div>
           <div className="row wrap" style={{ gap: 8, flexWrap: 'wrap' }}>
             {recent.map((id) => (
               <button
@@ -196,7 +196,7 @@ export default function HistoryPage() {
       {info && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-head" style={{ marginBottom: 16 }}>
-            <h3 className="h2">Order summary</h3>
+            <h3 className="h2">Podsumowanie zamówienia</h3>
             {info.orderStatus && (
               <span className={'badge ' + (String(info.orderStatus).toUpperCase().includes('COMPLETE') || String(info.orderStatus).toUpperCase().includes('SHIPPED') ? 'badge-ok' : 'badge-accent')}>
                 {info.orderStatus}
@@ -204,22 +204,22 @@ export default function HistoryPage() {
             )}
           </div>
           <div className="grid-auto" style={{ marginBottom: 18 }}>
-            <SpecField label="Order number" value={info.orderNumber ? <code>{info.orderNumber}</code> : undefined} />
-            <SpecField label="Date" value={info.orderDate ? new Date(info.orderDate).toLocaleString() : '—'} />
-            <SpecField label="Currency" value={info.currencyCode} />
+            <SpecField label="Numer zamówienia" value={info.orderNumber ? <code>{info.orderNumber}</code> : undefined} />
+            <SpecField label="Data" value={info.orderDate ? new Date(info.orderDate).toLocaleString() : '—'} />
+            <SpecField label="Waluta" value={info.currencyCode} />
             <SpecField label="Status" value={info.orderStatus} />
-            <SpecField label="Total" value={fmtMoney(total, info.currencyCode)} />
+            <SpecField label="Razem" value={fmtMoney(total, info.currencyCode)} />
           </div>
 
-          <div className="h3" style={{ marginBottom: 8 }}>Lines</div>
+          <div className="h3" style={{ marginBottom: 8 }}>Pozycje</div>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Part</th>
-                  <th style={{ textAlign: 'right' }}>Qty</th>
-                  <th style={{ textAlign: 'right' }}>Unit</th>
-                  <th style={{ textAlign: 'right' }}>Net</th>
+                  <th>Część</th>
+                  <th style={{ textAlign: 'right' }}>Ilość</th>
+                  <th style={{ textAlign: 'right' }}>Jedn.</th>
+                  <th style={{ textAlign: 'right' }}>Netto</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -235,7 +235,7 @@ export default function HistoryPage() {
                 ))}
                 {(!info.lineItems || info.lineItems.length === 0) && (
                   <tr>
-                    <td colSpan={5} className="muted">No lines.</td>
+                    <td colSpan={5} className="muted">Brak pozycji.</td>
                   </tr>
                 )}
               </tbody>
@@ -248,7 +248,7 @@ export default function HistoryPage() {
       {asn && (
         <div className="card" style={{ marginBottom: 16 }}>
           <div className="card-head" style={{ marginBottom: 14 }}>
-            <h3 className="h2">Shipments (ASN)</h3>
+            <h3 className="h2">Wysyłki (ASN)</h3>
           </div>
           {Array.isArray(asn?.shipments) && asn.shipments.length > 0 ? (
             <div style={{ display: 'grid', gap: 14 }}>
@@ -256,37 +256,37 @@ export default function HistoryPage() {
                 <div key={idx} className="panel">
                   <div className="row wrap" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
                     <span className="badge">
-                      <span className="faint">Carrier</span> {s?.carrier || s?.leg1Carrier || '—'}
+                      <span className="faint">Przewoźnik</span> {s?.carrier || s?.leg1Carrier || '—'}
                     </span>
                     <span className="badge">
-                      <span className="faint">Service</span> {s?.serviceLevel || '—'}
+                      <span className="faint">Usługa</span> {s?.serviceLevel || '—'}
                     </span>
                     <span className="badge">
-                      <span className="faint">Ship date</span> {s?.shipDate ? new Date(s.shipDate).toLocaleDateString() : '—'}
+                      <span className="faint">Data wysyłki</span> {s?.shipDate ? new Date(s.shipDate).toLocaleDateString() : '—'}
                     </span>
                   </div>
                   {Array.isArray(s?.trackingNumbers) && s.trackingNumbers.length > 0 ? (
                     <div style={{ display: 'grid', gap: 8 }}>
                       {s.trackingNumbers.map((t: any, i: number) => (
                         <div key={i} className="row wrap" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <span className="faint small">Tracking</span>
+                          <span className="faint small">Numer przesyłki</span>
                           <code style={{ fontWeight: 540 }}>{t?.masterTracking || t?.leg1Tracking || t?.leg2Tracking || '—'}</code>
                           {t?.leg1TrackingURL && (
                             <a href={t.leg1TrackingURL} target="_blank" rel="noreferrer" className="row gap-2" style={{ fontSize: 13, fontWeight: 540 }}>
-                              Track {ExtIcon}
+                              Śledź {ExtIcon}
                             </a>
                           )}
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="muted small">No tracking data.</div>
+                    <div className="muted small">Brak danych o przesyłce.</div>
                   )}
                 </div>
               ))}
             </div>
           ) : (
-            <div className="muted">No shipments.</div>
+            <div className="muted">Brak wysyłek.</div>
           )}
         </div>
       )}
@@ -295,7 +295,7 @@ export default function HistoryPage() {
       {docs && (
         <div className="card">
           <div className="card-head" style={{ marginBottom: 14 }}>
-            <h3 className="h2">Financial documents</h3>
+            <h3 className="h2">Dokumenty finansowe</h3>
           </div>
 
           {isTest && (
@@ -308,7 +308,7 @@ export default function HistoryPage() {
                 </svg>
               </span>
               <span>
-                Test mode: TI requires a fixed <code>financialDocumentNumber = 5999999999</code> to fetch the PDF.
+                Tryb testowy: TI wymaga stałego <code>financialDocumentNumber = 5999999999</code> do pobrania PDF.
               </span>
             </div>
           )}
@@ -318,10 +318,10 @@ export default function HistoryPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Type</th>
-                    <th>Number</th>
-                    <th>Date</th>
-                    <th style={{ textAlign: 'right' }}>Amount</th>
+                    <th>Typ</th>
+                    <th>Numer</th>
+                    <th>Data</th>
+                    <th style={{ textAlign: 'right' }}>Kwota</th>
                     <th />
                   </tr>
                 </thead>
@@ -358,7 +358,7 @@ export default function HistoryPage() {
               </table>
             </div>
           ) : (
-            <div className="muted">No documents.</div>
+            <div className="muted">Brak dokumentów.</div>
           )}
         </div>
       )}
