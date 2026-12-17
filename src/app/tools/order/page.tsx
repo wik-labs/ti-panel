@@ -78,6 +78,10 @@ const mode = (process.env.NEXT_PUBLIC_TI_ORDER_MODE ?? 'test')
   .toString()
   .toLowerCase() as 'test' | 'live';
 
+const isLive = mode === 'live';
+const ENDPOINT = isLive ? '/v2/store/orders' : '/v2/store/orders/test';
+const MODE_CLASS = isLive ? 'badge-live' : 'badge-ok';
+
 const RECENTS_KEY = `ti-recent-orders:${mode}`;
 
 function fmtMoney(v: number | undefined, ccy: string | undefined) {
@@ -87,37 +91,6 @@ function fmtMoney(v: number | undefined, ccy: string | undefined) {
   } catch {
     return `${v.toFixed(2)} ${ccy ?? ''}`.trim();
   }
-}
-
-function Badge({
-  children,
-  color = '#111827',
-  text = '#e5e7eb',
-  title,
-}: {
-  children: React.ReactNode;
-  color?: string;
-  text?: string;
-  title?: string;
-}) {
-  return (
-    <span
-      title={title}
-      style={{
-        display: 'inline-block',
-        padding: '2px 8px',
-        borderRadius: 999,
-        background: color,
-        color: text,
-        fontSize: 12,
-        lineHeight: 1.6,
-        border: '1px solid rgba(255,255,255,0.06)',
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {children}
-    </span>
-  );
 }
 
 function priceForQty(tier: PricingTier | undefined, qty: number): number | undefined {
@@ -207,6 +180,31 @@ function pushRecent(rec: RecentOrder) {
   const cur = loadRecents();
   const filtered = cur.filter((r) => r.order !== rec.order);
   saveRecents([rec, ...filtered]);
+}
+
+/* ─────────── Icons ─────────── */
+
+const WarnIcon = (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </svg>
+);
+const PlusIcon = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </svg>
+);
+
+function ModeBadge({ title }: { title?: string }) {
+  return (
+    <span className={'badge ' + MODE_CLASS} title={title}>
+      <span className="dot" />
+      {mode.toUpperCase()}
+    </span>
+  );
 }
 
 /* ─────────── Page ─────────── */
@@ -445,9 +443,6 @@ export default function OrderPage() {
     }
   }
 
-  const modeColor = mode === 'test' ? '#0b3b1f' : '#3b0b0b';
-  const modeText = mode === 'test' ? '#a7f3d0' : '#fecaca';
-
   const selectedProfile = profiles.find((p) => p.checkoutProfileId === profileId);
 
   /* Esc — zamyka panel potwierdzenia */
@@ -465,26 +460,37 @@ export default function OrderPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 6px' }}>Order</h1>
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 14 }}>
-        <Badge color={modeColor} text={modeText} title="Order mode">
-          {mode.toUpperCase()}
-        </Badge>
-        <span style={{ color: '#9ca3af', fontSize: 12 }}>
-          endpoint: {mode === 'test' ? '/v2/store/orders/test' : '/v2/store/orders'}
-        </span>
+      {/* Header */}
+      <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
+        <div>
+          <h1 className="h1" style={{ marginBottom: 4 }}>Order</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+            Build a cart, review it, then place or retrieve orders through the Store API.
+          </p>
+        </div>
+        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+          <ModeBadge title="Order mode" />
+          <span className="faint small hide-sm">
+            endpoint <code>{ENDPOINT}</code>
+          </span>
+        </div>
       </div>
 
       {/* FORM */}
-      <section style={card}>
-        <h2 style={h2}>Checkout & header</h2>
+      <section className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head" style={{ marginBottom: 14 }}>
+          <h2 className="h2">Checkout &amp; header</h2>
+        </div>
 
-        <div style={grid2}>
+        <div className="grid-2">
           <div>
-            <label className="block" style={label}>
-              Checkout profile
-            </label>
-            <select value={profileId} onChange={(e) => setProfileId(e.target.value)} style={input}>
+            <label className="label" htmlFor="checkout-profile">Checkout profile</label>
+            <select
+              id="checkout-profile"
+              className="select"
+              value={profileId}
+              onChange={(e) => setProfileId(e.target.value)}
+            >
               {profiles.map((p) => (
                 <option key={p.checkoutProfileId} value={p.checkoutProfileId}>
                   {p.checkoutProfileName ?? p.checkoutProfileId} — ship:{p.shippingAddressName ?? '—'} / bill:
@@ -494,92 +500,92 @@ export default function OrderPage() {
             </select>
           </div>
 
-          <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'grid', gap: 14 }}>
             <div>
-              <label style={label}>Customer PO</label>
-              <input value={customerPO} onChange={(e) => setCustomerPO(e.target.value)} style={input} />
+              <label className="label" htmlFor="customer-po">Customer PO</label>
+              <input id="customer-po" className="input" value={customerPO} onChange={(e) => setCustomerPO(e.target.value)} />
             </div>
             <div>
-              <label style={label}>Comment</label>
-              <input value={comment} onChange={(e) => setComment(e.target.value)} style={input} />
+              <label className="label" htmlFor="comment">Comment</label>
+              <input id="comment" className="input" value={comment} onChange={(e) => setComment(e.target.value)} />
             </div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
-              <input
-                type="checkbox"
-                checked={expedite}
-                onChange={(e) => setExpedite(e.target.checked)}
-              />
-              <span>Expedite shipping</span>
+            <label className="check" style={{ marginTop: 2 }}>
+              <input type="checkbox" checked={expedite} onChange={(e) => setExpedite(e.target.checked)} />
+              Expedite shipping
             </label>
           </div>
         </div>
       </section>
 
       {/* LINES */}
-      <section style={card}>
-        <h2 style={h2}>Line items</h2>
-
-        {/* add manual line */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-          <input
-            placeholder="TI PN (np. SN74HC00N)"
-            value={newPn}
-            onChange={(e) => setNewPn(e.target.value)}
-            style={{ ...input, flex: 1 }}
-          />
-          <QtyInput
-            value={newQty}
-            onCommit={setNewQty}
-            style={{ ...input, width: 100 }}
-          />
-          <button onClick={addLine} disabled={addBusy} style={btn}>
-            {addBusy ? 'Adding…' : 'Add line'}
-          </button>
+      <section className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head" style={{ marginBottom: 14 }}>
+          <h2 className="h2">Line items</h2>
+          <span className="badge">{lines.length} {lines.length === 1 ? 'line' : 'lines'}</span>
         </div>
 
+        {/* add manual line */}
+        <form
+          onSubmit={(e) => { e.preventDefault(); addLine(); }}
+          className="row wrap"
+          style={{ gap: 10, marginBottom: 16, alignItems: 'center' }}
+        >
+          <input
+            placeholder="TI part number (e.g. SN74HC00N)"
+            value={newPn}
+            onChange={(e) => setNewPn(e.target.value)}
+            className="input"
+            style={{ flex: '1 1 240px', minWidth: 160 }}
+          />
+          <QtyInput value={newQty} onCommit={setNewQty} style={{ width: 92 }} />
+          <button type="submit" className="btn btn-primary" disabled={addBusy}>
+            {addBusy ? <span className="spinner" /> : PlusIcon}
+            {addBusy ? 'Adding…' : 'Add line'}
+          </button>
+        </form>
+
         {/* table */}
-        <div style={{ overflow: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <div className="table-wrap">
+          <table className="table">
             <thead>
-              <tr style={{ background: '#111', color: '#d4d4d4' }}>
-                <th style={th}>#</th>
-                <th style={th}>Part</th>
-                <th style={th}>Desc</th>
-                <th style={thRight}>Avail</th>
-                <th style={thRight}>Qty</th>
-                <th style={thRight}>Unit</th>
-                <th style={thRight}>Net</th>
-                <th style={th}> </th>
+              <tr>
+                <th style={{ width: 44 }}>#</th>
+                <th>Part</th>
+                <th>Description</th>
+                <th style={{ textAlign: 'right' }}>Avail</th>
+                <th style={{ textAlign: 'right', width: 116 }}>Qty</th>
+                <th style={{ textAlign: 'right' }}>Unit</th>
+                <th style={{ textAlign: 'right' }}>Net</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {lines.length === 0 && (
                 <tr>
-                  <td colSpan={8} style={{ padding: 12, color: '#a1a1a1' }}>
-                    Cart is empty.
+                  <td colSpan={8}>
+                    <div className="muted" style={{ padding: '6px 0' }}>
+                      Cart is empty — add a part number above, or from the Inventory tool.
+                    </div>
                   </td>
                 </tr>
               )}
               {lines.map((l, i) => (
-                <tr key={`${l.tiPartNumber}-${i}`} style={{ borderTop: '1px solid #1f2937' }}>
-                  <td style={td}>{i + 1}</td>
-                  <td style={td}>
-                    <b>{l.tiPartNumber}</b>
+                <tr key={`${l.tiPartNumber}-${i}`}>
+                  <td className="faint">{i + 1}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{l.tiPartNumber}</td>
+                  <td className="muted" style={{ maxWidth: 260 }}>{l.description ?? '—'}</td>
+                  <td className="tnum" style={{ textAlign: 'right' }}>{l.available != null ? l.available.toLocaleString() : '—'}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <QtyInput value={l.quantity} onCommit={(n) => updateQty(i, n)} style={{ width: 88 }} />
                   </td>
-                  <td style={td}>{l.description ?? '—'}</td>
-                  <td style={tdRight}>{l.available != null ? l.available.toLocaleString() : '—'}</td>
-                  <td style={tdRight}>
-                    <QtyInput
-                      value={l.quantity}
-                      onCommit={(n) => updateQty(i, n)}
-                      style={{ ...input, width: 90 }}
-                    />
-                  </td>
-                  <td style={tdRight}>{fmtMoney(l.unit, l.currency)}</td>
-                  <td style={tdRight}>{fmtMoney(l.net, l.currency)}</td>
-                  <td style={td}>
-                    <button onClick={() => removeLine(i)} style={btnGhost}>
-                      remove
+                  <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(l.unit, l.currency)}</td>
+                  <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(l.net, l.currency)}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button onClick={() => removeLine(i)} className="btn btn-ghost btn-sm" title="Remove line">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
                     </button>
                   </td>
                 </tr>
@@ -587,13 +593,9 @@ export default function OrderPage() {
             </tbody>
             {lines.length > 0 && (
               <tfoot>
-                <tr style={{ borderTop: '1px solid #1f2937' }}>
-                  <td colSpan={6} style={{ ...tdRight, fontWeight: 700 }}>
-                    Subtotal
-                  </td>
-                  <td style={{ ...tdRight, fontWeight: 700 }}>
-                    {fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')}
-                  </td>
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'right' }}>Subtotal</td>
+                  <td className="tnum" style={{ textAlign: 'right', fontSize: 15 }}>{fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')}</td>
                   <td />
                 </tr>
               </tfoot>
@@ -603,196 +605,94 @@ export default function OrderPage() {
       </section>
 
       {/* ACTIONS */}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-        <button onClick={openConfirmation} disabled={!canCreate} style={btnPrimary}>
+      <div className="row wrap" style={{ gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
+        <button onClick={openConfirmation} disabled={!canCreate} className="btn btn-primary btn-lg">
           Review order
         </button>
-        <span style={{ color: '#9ca3af', fontSize: 12 }}>
-          Nothing is sent to TI until you confirm in the review panel.
-        </span>
-        {createErr && (
-          <div style={{ marginLeft: 8, flex: 1 }}>
-            <ErrorBanner>{createErr}</ErrorBanner>
-          </div>
-        )}
+        <span className="faint small">Nothing is sent to TI until you confirm in the review panel.</span>
       </div>
+
+      {createErr && <ErrorBanner>{createErr}</ErrorBanner>}
 
       {/* CREATE RESPONSE */}
       {createRes?.orderInfo && (
-        <section style={card}>
-          <h2 style={h2}>Create response</h2>
+        <section className="card" style={{ marginBottom: 16 }}>
+          <div className="card-head">
+            <h2 className="h2">Order placed</h2>
+            <span className={'badge ' + MODE_CLASS}>via {ENDPOINT}</span>
+          </div>
 
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 8 }}>
-            <div style={{ fontSize: 14 }}>
-              Order #: <b>{createRes.orderInfo.orderNumber ?? '—'}</b>
+          <div className="row wrap" style={{ gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
+            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+              <span className="muted">Order #</span>
+              <code style={{ fontSize: 15, fontWeight: 600 }}>{createRes.orderInfo.orderNumber ?? '—'}</code>
             </div>
             <button
               onClick={() => navigator.clipboard.writeText(createRes.orderInfo?.orderNumber ?? '')}
-              style={btnGhost}
+              className="btn btn-sm"
             >
               Copy
             </button>
-            <Badge color={modeColor} text={modeText}>
-              via {mode === 'test' ? '/v2/store/orders/test' : '/v2/store/orders'}
-            </Badge>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div className="grid-2" style={{ marginBottom: 16 }}>
             <CardKV
               title="Status"
               rows={[
                 ['Order status', createRes.orderInfo.orderStatus ?? '—'],
-                [
-                  'Date',
-                  createRes.orderInfo.orderDate
-                    ? new Date(createRes.orderInfo.orderDate).toLocaleString()
-                    : '—',
-                ],
+                ['Date', createRes.orderInfo.orderDate ? new Date(createRes.orderInfo.orderDate).toLocaleString() : '—'],
                 ['PO', createRes.orderInfo.customerPurchaseOrderNumber ?? '—'],
               ]}
             />
             <CardKV
               title="Totals"
               rows={[
-                [
-                  'Subtotal',
-                  fmtMoney(
-                    createRes.orderInfo.totalOrderSummary?.subTotal,
-                    createRes.orderInfo.currencyCode
-                  ),
-                ],
-                [
-                  'Shipping (est.)',
-                  fmtMoney(
-                    createRes.orderInfo.totalOrderSummary?.estimatedShippingCost ?? undefined,
-                    createRes.orderInfo.currencyCode
-                  ),
-                ],
-                [
-                  'Taxes (est.)',
-                  fmtMoney(
-                    createRes.orderInfo.totalOrderSummary?.estimatedTaxes ?? undefined,
-                    createRes.orderInfo.currencyCode
-                  ),
-                ],
-                [
-                  'Order total',
-                  fmtMoney(
-                    createRes.orderInfo.totalOrderSummary?.orderTotal,
-                    createRes.orderInfo.currencyCode
-                  ),
-                ],
+                ['Subtotal', fmtMoney(createRes.orderInfo.totalOrderSummary?.subTotal, createRes.orderInfo.currencyCode)],
+                ['Shipping (est.)', fmtMoney(createRes.orderInfo.totalOrderSummary?.estimatedShippingCost ?? undefined, createRes.orderInfo.currencyCode)],
+                ['Taxes (est.)', fmtMoney(createRes.orderInfo.totalOrderSummary?.estimatedTaxes ?? undefined, createRes.orderInfo.currencyCode)],
+                ['Order total', fmtMoney(createRes.orderInfo.totalOrderSummary?.orderTotal, createRes.orderInfo.currencyCode)],
               ]}
             />
           </div>
 
-          <div style={{ marginTop: 12 }}>
-            <h3 style={h3}>Items</h3>
-            <div style={{ overflow: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ background: '#111', color: '#d4d4d4' }}>
-                    <th style={th}>#</th>
-                    <th style={th}>Part</th>
-                    <th style={th}>Desc</th>
-                    <th style={thRight}>Qty</th>
-                    <th style={thRight}>Unit</th>
-                    <th style={thRight}>Net</th>
-                    <th style={th}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(createRes.orderInfo.lineItems ?? []).map((li, i) => (
-                    <tr key={i} style={{ borderTop: '1px solid #1f2937' }}>
-                      <td style={td}>{i + 1}</td>
-                      <td style={td}>
-                        <b>{li.tiPartNumber}</b>
-                      </td>
-                      <td style={td}>{li.tiPartDescription ?? '—'}</td>
-                      <td style={tdRight}>{li.quantity ?? '—'}</td>
-                      <td style={tdRight}>{fmtMoney(li.unitPrice, createRes.orderInfo?.currencyCode)}</td>
-                      <td style={tdRight}>{fmtMoney(li.netPrice, createRes.orderInfo?.currencyCode)}</td>
-                      <td style={td}>{li.status ?? '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <ItemsTable orderInfo={createRes.orderInfo} />
         </section>
       )}
 
       {/* RETRIEVE */}
-      <section style={card}>
-        <h2 style={h2}>Retrieve</h2>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+      <section className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head" style={{ marginBottom: 14 }}>
+          <h2 className="h2">Retrieve</h2>
+        </div>
+        <div className="row wrap" style={{ gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
           <input
             placeholder="Order number (e.g. T05979925)"
             value={lastOrder}
             onChange={(e) => setLastOrder(e.target.value)}
-            style={{ ...input, width: 260 }}
+            className="input"
+            style={{ width: 280, maxWidth: '100%' }}
           />
-          <button onClick={() => onRetrieve(lastOrder)} disabled={retrieveBusy} style={btn}>
+          <button onClick={() => onRetrieve(lastOrder)} disabled={retrieveBusy} className="btn">
+            {retrieveBusy && <span className="spinner spinner-ghost" />}
             {retrieveBusy ? 'Retrieving…' : 'Retrieve order'}
           </button>
-          {retrieveErr && <span style={{ color: '#ef4444', fontSize: 13 }}>Error: {retrieveErr}</span>}
         </div>
 
+        {retrieveErr && <ErrorBanner>{retrieveErr}</ErrorBanner>}
+
         {retrieveRes?.orderInfo && (
-          <div style={{ marginTop: 8 }}>
+          <div style={{ marginTop: 14 }}>
             <CardKV
               title={`Order ${retrieveRes.orderInfo.orderNumber ?? ''}`}
               rows={[
                 ['Status', retrieveRes.orderInfo.orderStatus ?? '—'],
-                [
-                  'Date',
-                  retrieveRes.orderInfo.orderDate
-                    ? new Date(retrieveRes.orderInfo.orderDate).toLocaleString()
-                    : '—',
-                ],
+                ['Date', retrieveRes.orderInfo.orderDate ? new Date(retrieveRes.orderInfo.orderDate).toLocaleString() : '—'],
                 ['Currency', retrieveRes.orderInfo.currencyCode ?? '—'],
-                [
-                  'Total',
-                  fmtMoney(
-                    retrieveRes.orderInfo.totalOrderSummary?.orderTotal,
-                    retrieveRes.orderInfo.currencyCode
-                  ),
-                ],
+                ['Total', fmtMoney(retrieveRes.orderInfo.totalOrderSummary?.orderTotal, retrieveRes.orderInfo.currencyCode)],
               ]}
             />
-
-            <div style={{ marginTop: 10 }}>
-              <h3 style={h3}>Items</h3>
-              <div style={{ overflow: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ background: '#111', color: '#d4d4d4' }}>
-                      <th style={th}>#</th>
-                      <th style={th}>Part</th>
-                      <th style={th}>Desc</th>
-                      <th style={thRight}>Qty</th>
-                      <th style={thRight}>Unit</th>
-                      <th style={thRight}>Net</th>
-                      <th style={th}>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(retrieveRes.orderInfo.lineItems ?? []).map((li, i) => (
-                      <tr key={i} style={{ borderTop: '1px solid #1f2937' }}>
-                        <td style={td}>{i + 1}</td>
-                        <td style={td}>
-                          <b>{li.tiPartNumber}</b>
-                        </td>
-                        <td style={td}>{li.tiPartDescription ?? '—'}</td>
-                        <td style={tdRight}>{li.quantity ?? '—'}</td>
-                        <td style={tdRight}>{fmtMoney(li.unitPrice, retrieveRes.orderInfo?.currencyCode)}</td>
-                        <td style={tdRight}>{fmtMoney(li.netPrice, retrieveRes.orderInfo?.currencyCode)}</td>
-                        <td style={td}>{li.status ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <div style={{ marginTop: 16 }}>
+              <ItemsTable orderInfo={retrieveRes.orderInfo} />
             </div>
           </div>
         )}
@@ -800,31 +700,34 @@ export default function OrderPage() {
 
       {/* HISTORY */}
       {history.length > 0 && (
-        <section style={card}>
-          <h2 style={h2}>History (local)</h2>
-          <div style={{ overflow: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <section className="card" style={{ marginBottom: 16 }}>
+          <div className="card-head" style={{ marginBottom: 14 }}>
+            <h2 className="h2">Recent orders</h2>
+            <span className="faint small">stored locally in this browser</span>
+          </div>
+          <div className="table-wrap">
+            <table className="table">
               <thead>
-                <tr style={{ background: '#111', color: '#d4d4d4' }}>
-                  <th style={th}>Order #</th>
-                  <th style={th}>Date</th>
-                  <th style={thRight}>Total</th>
-                  <th style={th}> </th>
+                <tr>
+                  <th>Order #</th>
+                  <th>Date</th>
+                  <th style={{ textAlign: 'right' }}>Total</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {history.map((h, i) => (
-                  <tr key={i} style={{ borderTop: '1px solid #1f2937' }}>
-                    <td style={td}>{h.order}</td>
-                    <td style={td}>{new Date(h.date).toLocaleString()}</td>
-                    <td style={tdRight}>{h.total != null ? h.total.toFixed(2) : '—'}</td>
-                    <td style={td}>
+                  <tr key={i}>
+                    <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{h.order}</td>
+                    <td className="muted">{new Date(h.date).toLocaleString()}</td>
+                    <td className="tnum" style={{ textAlign: 'right' }}>{h.total != null ? h.total.toFixed(2) : '—'}</td>
+                    <td style={{ textAlign: 'right' }}>
                       <button
                         onClick={() => {
                           setLastOrder(h.order);
                           onRetrieve(h.order);
                         }}
-                        style={btnGhost}
+                        className="btn btn-sm"
                       >
                         Retrieve
                       </button>
@@ -840,72 +743,54 @@ export default function OrderPage() {
       {/* ORDER CONFIRMATION — panel przed finalizacją zakupu */}
       {confirming && (
         <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 50,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-            background: 'rgba(0,0,0,0.62)',
-            backdropFilter: 'blur(2px)',
-          }}
+          className="scrim"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeConfirmation();
           }}
         >
           <div
+            className="dialog"
             role="dialog"
             aria-modal="true"
             aria-label="Order confirmation"
-            style={{
-              width: '100%',
-              maxWidth: 780,
-              maxHeight: '92vh',
-              overflow: 'auto',
-              border: `1px solid ${mode === 'live' ? '#991b1b' : '#1d4ed8'}`,
-              borderRadius: 16,
-              background: '#0c0c0c',
-              boxShadow: '0 24px 80px rgba(0,0,0,0.55)',
-            }}
           >
             {/* HEADER */}
-            <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid #222' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Order confirmation</h2>
-                <Badge color={modeColor} text={modeText} title="Order mode">
-                  {mode.toUpperCase()}
-                </Badge>
-                <span style={{ color: '#9ca3af', fontSize: 12 }}>
-                  endpoint: {mode === 'test' ? '/v2/store/orders/test' : '/v2/store/orders'}
+            <div style={{ padding: '20px 22px 16px', borderBottom: '1px solid var(--line)' }}>
+              <div className="row wrap" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <h2 className="h2">Review &amp; place order</h2>
+                <ModeBadge title="Order mode" />
+                <span className="faint small hide-sm">
+                  endpoint <code>{ENDPOINT}</code>
                 </span>
+                <button
+                  className="btn btn-ghost btn-icon"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={closeConfirmation}
+                  disabled={createBusy}
+                  aria-label="Close"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
               </div>
-              <p style={{ margin: '8px 0 0', color: '#9ca3af', fontSize: 13 }}>
+              <p style={{ margin: '10px 0 0', color: 'var(--text-2)', fontSize: 13.5 }}>
                 The order has <b>not been placed yet</b>. Confirming sends it to TI and finalizes the purchase.
               </p>
             </div>
 
             {/* LIVE WARNING */}
-            {mode === 'live' && (
-              <div
-                style={{
-                  margin: '12px 16px 0',
-                  border: '1px solid #7f1d1d',
-                  background: '#1f0b0b',
-                  color: '#fecaca',
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  fontSize: 13,
-                }}
-              >
-                <b>LIVE mode</b> — confirming places a real order with TI.
+            {isLive && (
+              <div className="banner banner-error" style={{ margin: '16px 22px 0', borderRadius: 'var(--r-md)' }}>
+                <span className="ic">{WarnIcon}</span>
+                <span><b>LIVE mode</b> — confirming places a real, billable order with TI.</span>
               </div>
             )}
 
             {/* BODY */}
-            <div style={{ padding: 16, display: 'grid', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div style={{ padding: 22, display: 'grid', gap: 16 }}>
+              <div className="grid-2">
                 <CardKV
                   title="Order header"
                   rows={[
@@ -929,30 +814,28 @@ export default function OrderPage() {
               </div>
 
               <div>
-                <h3 style={h3}>Line items</h3>
-                <div style={{ overflow: 'auto', border: '1px solid #222', borderRadius: 10 }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <div className="h3" style={{ marginBottom: 8 }}>Line items</div>
+                <div className="table-wrap">
+                  <table className="table">
                     <thead>
-                      <tr style={{ background: '#111', color: '#d4d4d4' }}>
-                        <th style={th}>#</th>
-                        <th style={th}>Part</th>
-                        <th style={th}>Desc</th>
-                        <th style={thRight}>Qty</th>
-                        <th style={thRight}>Unit</th>
-                        <th style={thRight}>Net</th>
+                      <tr>
+                        <th style={{ width: 40 }}>#</th>
+                        <th>Part</th>
+                        <th>Description</th>
+                        <th style={{ textAlign: 'right' }}>Qty</th>
+                        <th style={{ textAlign: 'right' }}>Unit</th>
+                        <th style={{ textAlign: 'right' }}>Net</th>
                       </tr>
                     </thead>
                     <tbody>
                       {lines.map((l, i) => (
-                        <tr key={`${l.tiPartNumber}-${i}`} style={{ borderTop: '1px solid #1f2937' }}>
-                          <td style={td}>{i + 1}</td>
-                          <td style={td}>
-                            <b>{l.tiPartNumber}</b>
-                          </td>
-                          <td style={td}>{l.description ?? '—'}</td>
-                          <td style={tdRight}>{l.quantity}</td>
-                          <td style={tdRight}>{fmtMoney(l.unit, l.currency)}</td>
-                          <td style={tdRight}>{fmtMoney(l.net, l.currency)}</td>
+                        <tr key={`${l.tiPartNumber}-${i}`}>
+                          <td className="faint">{i + 1}</td>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{l.tiPartNumber}</td>
+                          <td className="muted" style={{ maxWidth: 220 }}>{l.description ?? '—'}</td>
+                          <td className="tnum" style={{ textAlign: 'right' }}>{l.quantity}</td>
+                          <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(l.unit, l.currency)}</td>
+                          <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(l.net, l.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -962,13 +845,21 @@ export default function OrderPage() {
 
               {createErr && <ErrorBanner>{createErr}</ErrorBanner>}
 
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
-                <button onClick={closeConfirmation} disabled={createBusy} style={btnGhost}>
-                  Edit order
-                </button>
-                <button onClick={placeOrder} disabled={createBusy} style={btnPrimary}>
-                  {createBusy ? 'Placing order…' : `Confirm & place order (${mode.toUpperCase()})`}
-                </button>
+              <div className="row spread" style={{ gap: 10, alignItems: 'center' }}>
+                <span className="faint small">Press <span className="kbd">Esc</span> to edit</span>
+                <div className="row" style={{ gap: 10 }}>
+                  <button onClick={closeConfirmation} disabled={createBusy} className="btn">
+                    Edit order
+                  </button>
+                  <button
+                    onClick={placeOrder}
+                    disabled={createBusy}
+                    className={'btn btn-lg ' + (isLive ? 'btn-danger' : 'btn-primary')}
+                  >
+                    {createBusy && <span className="spinner" />}
+                    {createBusy ? 'Placing order…' : `Confirm & place order (${mode.toUpperCase()})`}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -982,13 +873,13 @@ export default function OrderPage() {
 
 function CardKV({ title, rows }: { title: string; rows: Array<[string, React.ReactNode]> }) {
   return (
-    <div style={{ border: '1px solid #222', borderRadius: 12, background: '#0f0f0f', padding: 12 }}>
-      <h3 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 700 }}>{title}</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+    <div className="panel">
+      <div className="h3" style={{ marginBottom: 12 }}>{title}</div>
+      <div className="grid-2" style={{ gap: 14 }}>
         {rows.map(([k, v], i) => (
-          <div key={i} style={{ display: 'contents' }}>
-            <div style={{ color: '#9ca3af', fontSize: 12 }}>{k}</div>
-            <div style={{ fontSize: 13 }}>{v}</div>
+          <div key={i}>
+            <div className="faint small">{k}</div>
+            <div style={{ fontSize: 14, fontWeight: 540, marginTop: 2, wordBreak: 'break-word', color: 'var(--text-1)' }}>{v}</div>
           </div>
         ))}
       </div>
@@ -998,67 +889,56 @@ function CardKV({ title, rows }: { title: string; rows: Array<[string, React.Rea
 
 function ErrorBanner({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      style={{
-        border: '1px solid #7f1d1d',
-        background: '#1f0b0b',
-        color: '#fecaca',
-        padding: '8px 10px',
-        borderRadius: 8,
-        fontSize: 13,
-      }}
-    >
-      {children}
+    <div className="banner banner-error" style={{ marginBottom: 16 }}>
+      <span className="ic">{WarnIcon}</span>
+      <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{children}</span>
     </div>
   );
 }
 
-/* ─────────── Styles ─────────── */
-
-const card: React.CSSProperties = {
-  border: '1px solid #222',
-  borderRadius: 16,
-  background: '#0b0b0b',
-  padding: 16,
-  marginBottom: 12,
-};
-
-const h2: React.CSSProperties = { margin: '0 0 10px', fontSize: 18, fontWeight: 700 };
-const h3: React.CSSProperties = { margin: '0 0 6px', fontSize: 15, fontWeight: 700 };
-
-const label: React.CSSProperties = { display: 'block', marginBottom: 6, fontSize: 12, color: '#9ca3af' };
-const input: React.CSSProperties = {
-  border: '1px solid #222',
-  borderRadius: 10,
-  background: '#0f0f0f',
-  color: '#eaeaea',
-  padding: '8px 10px',
-};
-const btn: React.CSSProperties = {
-  border: '1px solid #222',
-  borderRadius: 8,
-  background: '#111',
-  color: '#eaeaea',
-  padding: '8px 12px',
-  cursor: 'pointer',
-};
-const btnPrimary: React.CSSProperties = { ...btn, background: '#1a1a1a', fontWeight: 700 };
-const btnGhost: React.CSSProperties = { ...btn, background: '#0b0b0b' };
-
-const th: React.CSSProperties = {
-  textAlign: 'left',
-  padding: '8px 10px',
-  fontWeight: 600,
-  fontSize: 12,
-  borderBottom: '1px solid #1f2937',
-  whiteSpace: 'nowrap',
-};
-const thRight: React.CSSProperties = { ...th, textAlign: 'right' as const };
-const td: React.CSSProperties = { padding: '8px 10px', fontSize: 13, verticalAlign: 'top' };
-const tdRight: React.CSSProperties = { ...td, textAlign: 'right' as const };
-
-const grid2: React.CSSProperties = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: 12,
-};
+function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
+  return (
+    <div>
+      <div className="h3" style={{ marginBottom: 8 }}>Items</div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th style={{ width: 44 }}>#</th>
+              <th>Part</th>
+              <th>Description</th>
+              <th style={{ textAlign: 'right' }}>Qty</th>
+              <th style={{ textAlign: 'right' }}>Unit</th>
+              <th style={{ textAlign: 'right' }}>Net</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(orderInfo.lineItems ?? []).map((li, i) => (
+              <tr key={i}>
+                <td className="faint">{i + 1}</td>
+                <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{li.tiPartNumber}</td>
+                <td className="muted" style={{ maxWidth: 240 }}>{li.tiPartDescription ?? '—'}</td>
+                <td className="tnum" style={{ textAlign: 'right' }}>{li.quantity ?? '—'}</td>
+                <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(li.unitPrice, orderInfo.currencyCode)}</td>
+                <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(li.netPrice, orderInfo.currencyCode)}</td>
+                <td>
+                  {li.status ? (
+                    <span className="badge badge-ok">{li.status}</span>
+                  ) : (
+                    <span className="faint">—</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {(orderInfo.lineItems ?? []).length === 0 && (
+              <tr>
+                <td colSpan={7} className="muted">No line items.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

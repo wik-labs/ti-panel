@@ -37,45 +37,6 @@ type VariantBrief = {
   pricing?: PricingRow[];
 };
 
-/** ====== proste style (dark) ====== */
-const card = {
-  background: '#0b0f17',
-  border: '1px solid #1f2937',
-  borderRadius: 12,
-  padding: 16,
-} as const;
-
-const row = {
-  display: 'grid',
-  gridTemplateColumns: '1fr 1fr',
-  gap: 12,
-} as const;
-
-const field = {
-  background: '#0a0e15',
-  border: '1px solid #1f2937',
-  borderRadius: 10,
-  padding: 12,
-  minHeight: 56,
-} as const;
-
-const badge = {
-  display: 'inline-block',
-  fontSize: 12,
-  padding: '2px 8px',
-  borderRadius: 999,
-  border: '1px solid #1f2937',
-  background: '#101826',
-} as const;
-
-/** Siatka kolumn listy wariantów – identyczna dla nagłówka i wierszy, żeby się zgadzały. */
-const variantCols = {
-  display: 'grid',
-  gridTemplateColumns: 'minmax(170px, max-content) 110px 70px 70px 110px 100px 76px',
-  alignItems: 'center',
-  columnGap: 14,
-} as const;
-
 /** ====== Pomocnicze ====== */
 function fmt(n?: number, ccy = 'USD') {
   if (typeof n !== 'number') return '—';
@@ -113,6 +74,37 @@ function isGpnNotFoundErrorPayload(payload: any): boolean {
     (e: any) =>
       (e?.errorCode === 'ERR-TICOM-INV-API-1002' || e?.type === 'ResourceNotFound') &&
       (e?.field === 'tiPartNumber' || e?.section === 'Path')
+  );
+}
+
+/** Małe ikonki */
+const InfoIcon = (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="10" />
+    <line x1="12" y1="16" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12.01" y2="8" />
+  </svg>
+);
+const WarnIcon = (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </svg>
+);
+const CheckIcon = (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+    <polyline points="22 4 12 14.01 9 11.01" />
+  </svg>
+);
+
+function SpecField({ label, value }: { label: string; value?: React.ReactNode }) {
+  return (
+    <div className="panel">
+      <div className="label" style={{ marginBottom: 5 }}>{label}</div>
+      <div style={{ fontSize: 14.5, fontWeight: 540, color: 'var(--text-1)' }}>{value ?? '—'}</div>
+    </div>
   );
 }
 
@@ -206,9 +198,17 @@ export default function InventoryPage() {
 
   const totalPrice = useMemo(() => (unitPrice ? unitPrice * addQty : undefined), [unitPrice, addQty]);
 
-  /** Odczytaj ostatni wynik z localStorage przy starcie */
+  /** Odczytaj ?pn= (np. z wyszukiwarki GPN) albo ostatni wynik z localStorage przy starcie */
   useEffect(() => {
     try {
+      // 1) parametr zapytania ma priorytet (np. link z generic-search: /tools/inventory?pn=...)
+      const qp = new URLSearchParams(window.location.search).get('pn');
+      if (qp && qp.trim()) {
+        setPn(qp.trim());
+        fetchPart(undefined, qp.trim());
+        return;
+      }
+      // 2) w przeciwnym razie odtwórz ostatni wynik
       const raw = localStorage.getItem('ti-last-inventory');
       if (raw) {
         const last = JSON.parse(raw);
@@ -224,69 +224,69 @@ export default function InventoryPage() {
   }, []);
 
   /** ===== Load variants by GPN (Store v2) – z sessionStorage cache ===== */
-// 30 minut TTL dla cache PI
-const PI_CACHE_TTL_MS = 30 * 60 * 1000;
+  // 30 minut TTL dla cache PI
+  const PI_CACHE_TTL_MS = 30 * 60 * 1000;
 
-const variantsCacheKey = (gpn: string, ccy: string) =>
-  `pi-gpn-v3:${gpn.toUpperCase()}:${ccy.toUpperCase()}`;
+  const variantsCacheKey = (gpn: string, ccy: string) =>
+    `pi-gpn-v3:${gpn.toUpperCase()}:${ccy.toUpperCase()}`;
 
-async function loadVariantsByGpn(gpn: string, force = false) {
-  const key = variantsCacheKey(gpn, ccy);
-  setVariantsErr(null);
+  async function loadVariantsByGpn(gpn: string, force = false) {
+    const key = variantsCacheKey(gpn, ccy);
+    setVariantsErr(null);
 
-  // czyść listę na start, aby UI nie pokazywał starych danych
-  setVariants([]);
+    // czyść listę na start, aby UI nie pokazywał starych danych
+    setVariants([]);
 
-  // 1) PRÓBA ODCZYTU Z CACHE (tylko jeśli NIE wymuszono)
-  if (!force) {
-    try {
-      const raw = sessionStorage.getItem(key);
-      if (raw) {
-        const cached = JSON.parse(raw);
-        const age = Date.now() - (cached.at ?? 0);
-        const list = Array.isArray(cached.data) ? cached.data : [];
-        // używamy cache tylko jeśli są jakieś pozycje i nie jest przeterminowany
-        if (list.length > 0 && age < PI_CACHE_TTL_MS) {
-          setVariants(list);
-          setInfoMsg(`Warianty (OPN) dla „${gpn}” z pamięci: ${list.length} pozycji (cache < 30 min).`);
-          return;
-        }
-      }
-    } catch { /* ignore */ }
-  }
-
-  // 2) FRESH FETCH
-  setVariantsLoading(true);
-  try {
-    const r = await fetch(`/api/ti-products/search?gpn=${encodeURIComponent(gpn)}&page=1&size=50&ccy=${encodeURIComponent(ccy)}`, { cache: 'no-store' });
-    const j = await r.json();
-
-    if (!r.ok || !j?.ok) {
-      const msg =
-        j?.error ? (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)) : `PI search failed (${r.status})`;
-      setVariantsErr(msg);
-      return;
-    }
-
-    const list = Array.isArray(j?.data?.items) ? j.data.items : [];
-    setVariants(list);
-    setInfoMsg(`Warianty (OPN) dla „${gpn}”: ${list.length} pozycji.`);
-
-    // zapisuj do cache tylko kiedy MAMY wyniki
-    if (list.length > 0) {
+    // 1) PRÓBA ODCZYTU Z CACHE (tylko jeśli NIE wymuszono)
+    if (!force) {
       try {
-        sessionStorage.setItem(key, JSON.stringify({ data: list, at: Date.now() }));
+        const raw = sessionStorage.getItem(key);
+        if (raw) {
+          const cached = JSON.parse(raw);
+          const age = Date.now() - (cached.at ?? 0);
+          const list = Array.isArray(cached.data) ? cached.data : [];
+          // używamy cache tylko jeśli są jakieś pozycje i nie jest przeterminowany
+          if (list.length > 0 && age < PI_CACHE_TTL_MS) {
+            setVariants(list);
+            setInfoMsg(`Warianty (OPN) dla „${gpn}” z pamięci: ${list.length} pozycji (cache < 30 min).`);
+            return;
+          }
+        }
       } catch { /* ignore */ }
-    } else {
-      // jeśli pusto, wyczyść ewentualną starą zawartość
-      sessionStorage.removeItem(key);
     }
-  } catch (e: any) {
-    setVariantsErr(e?.message ?? 'PI search failed');
-  } finally {
-    setVariantsLoading(false);
+
+    // 2) FRESH FETCH
+    setVariantsLoading(true);
+    try {
+      const r = await fetch(`/api/ti-products/search?gpn=${encodeURIComponent(gpn)}&page=1&size=50&ccy=${encodeURIComponent(ccy)}`, { cache: 'no-store' });
+      const j = await r.json();
+
+      if (!r.ok || !j?.ok) {
+        const msg =
+          j?.error ? (typeof j.error === 'string' ? j.error : JSON.stringify(j.error)) : `PI search failed (${r.status})`;
+        setVariantsErr(msg);
+        return;
+      }
+
+      const list = Array.isArray(j?.data?.items) ? j.data.items : [];
+      setVariants(list);
+      setInfoMsg(`Warianty (OPN) dla „${gpn}”: ${list.length} pozycji.`);
+
+      // zapisuj do cache tylko kiedy MAMY wyniki
+      if (list.length > 0) {
+        try {
+          sessionStorage.setItem(key, JSON.stringify({ data: list, at: Date.now() }));
+        } catch { /* ignore */ }
+      } else {
+        // jeśli pusto, wyczyść ewentualną starą zawartość
+        sessionStorage.removeItem(key);
+      }
+    } catch (e: any) {
+      setVariantsErr(e?.message ?? 'PI search failed');
+    } finally {
+      setVariantsLoading(false);
+    }
   }
-}
 
   /** ===== Fetch OPN lub fallback GPN ===== */
   async function fetchPart(e?: React.FormEvent, pnOverride?: string) {
@@ -311,14 +311,14 @@ async function loadVariantsByGpn(gpn: string, force = false) {
 
       if (!res.ok || !json?.ok) {
         const payload = json?.error ?? json ?? {};
-      if (json?.notFound === true || isGpnNotFoundErrorPayload(payload)) {
-        // użytkownik wpisał GPN – przełącz na listę wariantów i WYMUSZ świeży fetch
-        // oraz usuń ewentualny stary cache
-        try { sessionStorage.removeItem(variantsCacheKey(input, ccy)); } catch {}
-        await loadVariantsByGpn(input, true);
-        setInfoMsg(`Wpisano GPN („${input}”). Poniżej warianty (OPN) – kliknij „Load”, aby pobrać ceny i dostępność.`);
-        return;
-      }
+        if (json?.notFound === true || isGpnNotFoundErrorPayload(payload)) {
+          // użytkownik wpisał GPN – przełącz na listę wariantów i WYMUSZ świeży fetch
+          // oraz usuń ewentualny stary cache
+          try { sessionStorage.removeItem(variantsCacheKey(input, ccy)); } catch {}
+          await loadVariantsByGpn(input, true);
+          setInfoMsg(`Wpisano GPN („${input}”). Poniżej warianty (OPN) – kliknij „Load”, aby pobrać ceny i dostępność.`);
+          return;
+        }
 
         throw new Error(
           json?.error ? (typeof json.error === 'string' ? json.error : JSON.stringify(json.error)) : text || `HTTP ${res.status}`
@@ -352,255 +352,196 @@ async function loadVariantsByGpn(gpn: string, force = false) {
 
   /** ====== JSX ====== */
   return (
-    <div style={{ padding: 16, maxWidth: 1100, margin: '0 auto' }}>
-      {/* Header + reset */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, margin: 0 }}>Inventory &amp; Pricing</h1>
-        <button
-          onClick={resetSearch}
-          title="Reset"
-          style={{
-            border: '1px solid #1f2937',
-            background: '#0b0f17',
-            color: '#9ca3af',
-            borderRadius: 999,
-            padding: '4px 8px',
-            cursor: 'pointer',
-          }}
-        >
-          ⟳
+    <div>
+      {/* Header */}
+      <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
+        <div>
+          <h1 className="h1" style={{ marginBottom: 4 }}>Inventory &amp; Pricing</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+            Look up a TI part number (OPN) or generic number (GPN) for stock and price breaks.
+          </p>
+        </div>
+        <button className="btn btn-sm" onClick={resetSearch} title="Reset search">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          Reset
         </button>
       </div>
 
       {/* Search bar */}
-      <form onSubmit={fetchPart} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+      <form
+        onSubmit={fetchPart}
+        className="card card-tight"
+        style={{
+          display: 'flex',
+          gap: 10,
+          marginBottom: 18,
+          flexWrap: 'wrap',
+          alignItems: 'center',
+        }}
+      >
         <input
           value={pn}
           onChange={(e) => setPn(e.target.value)}
-          placeholder="TI part number (OPN) lub GPN, np. SN74HC00N albo SN74HC00"
-          style={{
-            flex: 1,
-            background: '#0a0e15',
-            border: '1px solid #1f2937',
-            borderRadius: 10,
-            color: 'white',
-            padding: '10px 12px',
-            outline: 'none',
-          }}
+          placeholder="TI part number (OPN) or GPN — e.g. SN74HC00N or SN74HC00"
+          className="input"
+          style={{ flex: '1 1 320px', minWidth: 200 }}
         />
         <select
           value={ccy}
           onChange={(e) => setCcy(e.target.value)}
-          style={{
-            minWidth: 90,
-            background: '#0a0e15',
-            border: '1px solid #1f2937',
-            borderRadius: 10,
-            color: 'white',
-            padding: '10px 12px',
-          }}
+          className="select"
+          style={{ width: 118 }}
+          aria-label="Currency"
         >
           <option>USD</option>
           <option>EUR</option>
         </select>
-        <button
-          type="submit"
-          disabled={loading}
-          style={{
-            background: '#111827',
-            border: '1px solid #374151',
-            color: 'white',
-            borderRadius: 10,
-            padding: '10px 14px',
-            cursor: 'pointer',
-          }}
-        >
+        <button type="submit" className="btn btn-primary" disabled={loading} style={{ minWidth: 128 }}>
+          {loading && <span className="spinner" />}
           {loading ? 'Searching…' : 'Search'}
         </button>
       </form>
 
       {/* Info banner (np. przy GPN fallback) */}
       {infoMsg && (
-        <div
-          style={{
-            border: '1px solid #1e3a8a',
-            background: '#0b1220',
-            color: '#bfdbfe',
-            padding: '8px 10px',
-            borderRadius: 8,
-            fontSize: 13,
-            marginBottom: 10,
-          }}
-        >
-          {infoMsg}
+        <div className="banner banner-info" style={{ marginBottom: 14 }}>
+          <span className="ic">{InfoIcon}</span>
+          <span>{infoMsg}</span>
         </div>
       )}
 
       {/* Error */}
       {err && (
-        <div
-          style={{
-            border: '1px solid #7f1d1d',
-            background: '#180f10',
-            color: '#fecaca',
-            borderRadius: 8,
-            padding: 10,
-            marginBottom: 10,
-            whiteSpace: 'pre-wrap',
-          }}
-        >
-          Error: {err}
+        <div className="banner banner-error" style={{ marginBottom: 14 }}>
+          <span className="ic">{WarnIcon}</span>
+          <span>
+            <strong>Couldn’t load part.</strong> {err}
+          </span>
         </div>
       )}
 
       {/* Karta produktu */}
       {data && (
-        <div style={{ ...card, marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-            <h2 style={{ margin: 0 }}>{data.tiPartNumber}</h2>
+        <div className="card" style={{ marginBottom: 18 }}>
+          {/* Part header */}
+          <div className="row wrap spread" style={{ gap: 10, marginBottom: data.description ? 6 : 16 }}>
+            <div className="row wrap" style={{ gap: 10, minWidth: 0 }}>
+              <h2 className="h1" style={{ fontSize: 22, fontFamily: 'var(--font-mono)', letterSpacing: '-0.01em' }}>
+                {data.tiPartNumber}
+              </h2>
+              {data.lifeCycle && (
+                <span className={'badge ' + (String(data.lifeCycle).toUpperCase() === 'ACTIVE' ? 'badge-ok' : 'badge-warn')}>
+                  {data.lifeCycle}
+                </span>
+              )}
+            </div>
             {data.genericPartNumber && (
               <button
                 onClick={() => loadAndScrollVariants(data.genericPartNumber!)}
+                className="chip"
                 title={`Load variants (OPN) for ${data.genericPartNumber}`}
-                style={{
-                  ...badge,
-                  cursor: 'pointer',
-                  background: '#111c2e',
-                  border: '1px solid #374151',
-                  color: '#93c5fd',
-                }}
               >
-                {data.genericPartNumber} ▸
+                GPN {data.genericPartNumber}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                  <polyline points="12 5 19 12 12 19" />
+                </svg>
               </button>
             )}
-            {data.lifeCycle && <span style={{ ...badge, color: '#34d399' }}>{data.lifeCycle}</span>}
           </div>
 
-          {data.description && <div style={{ opacity: 0.9, marginBottom: 12 }}>{data.description}</div>}
+          {data.description && (
+            <p className="muted" style={{ margin: '0 0 18px', fontSize: 14, maxWidth: 720 }}>{data.description}</p>
+          )}
 
           {/* Badges: dostępność / MOQ / SPQ */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <span style={badge}>
-              <strong>Available:</strong> {data.quantity ?? '—'}
+          <div className="row wrap" style={{ gap: 8, marginBottom: 18 }}>
+            <span className={'badge ' + (data.quantity ? 'badge-ok' : 'badge-warn')}>
+              <span className="dot" />
+              {data.quantity != null ? `${data.quantity.toLocaleString()} available` : 'No stock'}
             </span>
-            {data.minimumOrderQuantity != null && (
-              <span style={badge}>
-                <strong>MOQ:</strong> {data.minimumOrderQuantity}
-              </span>
-            )}
-            {data.standardPackQuantity != null && (
-              <span style={badge}>
-                <strong>SPQ:</strong> {data.standardPackQuantity}
-              </span>
-            )}
+            {data.minimumOrderQuantity != null && <span className="badge">MOQ {data.minimumOrderQuantity}</span>}
+            {data.standardPackQuantity != null && <span className="badge">SPQ {data.standardPackQuantity}</span>}
           </div>
 
           {/* Pola opisowe */}
-          <div style={{ ...row, marginBottom: 12 }}>
-            <div style={field}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>Package type</div>
-              <div>{data.packageType || '—'}</div>
-            </div>
-            <div style={field}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>Carrier</div>
-              <div>{data.packageCarrier || '—'}</div>
-            </div>
-            <div style={field}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>Pin count</div>
-              <div>{data.pinCount ?? '—'}</div>
-            </div>
-            <div style={field}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>ECCN</div>
-              <div>{data.exportControlClassificationNumber || '—'}</div>
-            </div>
-            <div style={field}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>HTS code</div>
-              <div>{data.htsCode || '—'}</div>
-            </div>
-            <div style={field}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>Custom reel</div>
-              <div>{data.customReel ? 'Yes' : 'No'}</div>
-            </div>
+          <div className="grid-auto" style={{ marginBottom: 18 }}>
+            <SpecField label="Package type" value={data.packageType} />
+            <SpecField label="Carrier" value={data.packageCarrier} />
+            <SpecField label="Pin count" value={data.pinCount} />
+            <SpecField label="ECCN" value={data.exportControlClassificationNumber} />
+            <SpecField label="HTS code" value={data.htsCode} />
+            <SpecField label="Custom reel" value={data.customReel ? 'Yes' : 'No'} />
           </div>
 
           {/* Buy now */}
           {data.buyNowUrl && (
-            <div style={{ ...field, marginBottom: 12 }}>
-              <div style={{ opacity: 0.6, fontSize: 12, marginBottom: 4 }}>Buy now</div>
-              <a href={data.buyNowUrl} target="_blank" rel="noreferrer">
-                ti.com product page ↗
-              </a>
-            </div>
+            <a
+              href={data.buyNowUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="row gap-2"
+              style={{ display: 'inline-flex', fontSize: 14, fontWeight: 540, marginBottom: 20 }}
+            >
+              Open on ti.com
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+            </a>
           )}
 
           {/* Pricing + quick calc + add to order */}
-          <div style={{ ...card, background: '#0a0e15' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0 }}>Pricing</h3>
-              <span style={badge}>{ccy}</span>
+          <div className="panel" style={{ marginTop: data.buyNowUrl ? 0 : 0 }}>
+            <div className="row spread" style={{ marginBottom: 12 }}>
+              <div>
+                <div className="h3" style={{ marginBottom: 3 }}>Price breaks</div>
+                <span className="faint small">Volume tiers in {ccy}</span>
+              </div>
             </div>
 
-            {/* Tabela progów */}
-            <div
-              style={{
-                marginTop: 10,
-                border: '1px solid #1f2937',
-                borderRadius: 10,
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '160px 1fr',
-                  background: '#0b0f17',
-                  padding: '8px 10px',
-                  fontWeight: 600,
-                }}
-              >
-                <div>From qty</div>
-                <div>Unit price</div>
-              </div>
-              <div>
-                {(data.pricing?.find((p) => p.currency === ccy) ?? data.pricing?.[0])?.priceBreaks?.map((b, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '160px 1fr',
-                      padding: '8px 10px',
-                      borderTop: '1px solid #111827',
-                    }}
-                  >
-                    <div>{b.priceBreakQuantity}</div>
-                    <div>{fmt(b.price, ccy)}</div>
-                  </div>
-                )) || <div style={{ padding: 10, opacity: 0.7 }}>No pricing.</div>}
-              </div>
+            <div className="table-wrap" style={{ marginBottom: 16 }}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 180 }}>From quantity</th>
+                    <th>Unit price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data.pricing?.find((p) => p.currency === ccy) ?? data.pricing?.[0])?.priceBreaks?.map((b, idx) => (
+                    <tr key={idx}>
+                      <td className="tnum">{b.priceBreakQuantity.toLocaleString()}</td>
+                      <td className="tnum strong">{fmt(b.price, ccy)}</td>
+                    </tr>
+                  )) ?? (
+                    <tr>
+                      <td colSpan={2} className="muted">No pricing available.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
 
             {/* Quick calc + Add to Order */}
-            <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span>Qty:</span>
-                <QtyInput
-                  value={addQty}
-                  onCommit={setAddQty}
-                  style={{
-                    width: 90,
-                    background: '#0a0e15',
-                    border: '1px solid #1f2937',
-                    borderRadius: 8,
-                    color: 'white',
-                    padding: '6px 8px',
-                  }}
-                />
+            <div className="row wrap" style={{ gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className="row" style={{ gap: 8 }}>
+                <span className="label" style={{ marginBottom: 0 }}>Qty</span>
+                <QtyInput value={addQty} onCommit={setAddQty} />
               </div>
-              <div style={{ opacity: 0.9 }}>
-                Unit: <strong>{unitPrice != null ? fmt(unitPrice, ccy) : '—'}</strong>
-              </div>
-              <div style={{ opacity: 0.9 }}>
-                Total: <strong>{totalPrice != null ? fmt(totalPrice, ccy) : '—'}</strong>
+              <div className="row" style={{ gap: 16 }}>
+                <div>
+                  <div className="faint small">Unit</div>
+                  <div className="tnum" style={{ fontWeight: 600, fontSize: 15 }}>{unitPrice != null ? fmt(unitPrice, ccy) : '—'}</div>
+                </div>
+                <div>
+                  <div className="faint small">Total</div>
+                  <div className="tnum" style={{ fontWeight: 600, fontSize: 15 }}>{totalPrice != null ? fmt(totalPrice, ccy) : '—'}</div>
+                </div>
               </div>
               <button
                 onClick={() => {
@@ -611,161 +552,130 @@ async function loadVariantsByGpn(gpn: string, force = false) {
                   });
                   setInfoMsg(`Dodano do koszyka: ${data.tiPartNumber} × ${addQty}. Koszyk zapamiętany w tej sesji.`);
                 }}
-                style={{
-                  marginLeft: 'auto',
-                  padding: '8px 12px',
-                  border: '1px solid #374151',
-                  borderRadius: 10,
-                  background: '#111827',
-                  color: 'white',
-                  cursor: 'pointer',
-                }}
+                className="btn btn-primary"
+                style={{ marginLeft: 'auto' }}
               >
+                {CheckIcon}
                 Add to Order
               </button>
             </div>
           </div>
-
         </div>
       )}
 
-     {/* Variants (generic) */}
-{(variantsLoading || variantsErr || variants.length > 0) && (
-  <div ref={variantsRef} style={{ ...card, scrollMarginTop: 12 }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, minWidth: 0 }}>
-        <h3
-          style={{
-            margin: 0,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-          }}
-        >
-          {(data?.genericPartNumber || variants[0]?.genericPartNumber || pn || '—').trim()}
-        </h3>
-        {(variants[0]?.description || data?.description) && (
-          <span style={{ fontSize: 13, opacity: 0.8 }}>
-            {variants[0]?.description || data?.description}
-          </span>
-        )}
-      </div>
-      {/* narzędzia: Reload + Clear cache */}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button
-          onClick={() => {
-            const g = (data?.genericPartNumber || pn).trim();
-            if (!g) return;
-            try { sessionStorage.removeItem(variantsCacheKey(g, ccy)); } catch {}
-            loadVariantsByGpn(g, true); // FORCE
-          }}
-          style={{ padding: '4px 8px', borderRadius: 8, border: '1px solid #374151', background: '#0b0f17', color: 'white' }}
-          title="Force reload variants (ignore cache)"
-        >
-          Reload
-        </button>
-        <button
-          onClick={() => {
-            const g = (data?.genericPartNumber || pn).trim();
-            if (!g) return;
-            try { sessionStorage.removeItem(variantsCacheKey(g, ccy)); } catch {}
-            setVariants([]);
-            setInfoMsg(`Cache wariantów dla „${g}” wyczyszczony.`);
-          }}
-          style={{ padding: '4px 8px', borderRadius: 8, border: '1px solid #374151', background: '#0b0f17', color: '#93c5fd' }}
-          title="Clear variants cache"
-        >
-          Clear cache
-        </button>
-      </div>
-    </div>
-
-    {variantsLoading && <div>Loading variants…</div>}
-    {variantsErr && <div style={{ color: '#fca5a5' }}>Variants error: {variantsErr}</div>}
-    {!variantsLoading && !variantsErr && variants.length === 0 && (
-      <div style={{ opacity: 0.75 }}>No variants found.</div>
-    )}
-    {variants.length > 0 && (
-      <div style={{ overflowX: 'auto' }}>
-        <div style={{ minWidth: 800 }}>
-        {/* nagłówek kolumn */}
-        <div
-          style={{
-            ...variantCols,
-            padding: '6px 8px',
-            fontSize: 11,
-            fontWeight: 600,
-            opacity: 0.55,
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            borderBottom: '1px solid #374151',
-          }}
-        >
-          <div>Part number</div>
-          <div style={{ textAlign: 'right' }}>Price ({ccy})</div>
-          <div style={{ textAlign: 'right' }}>MOQ</div>
-          <div style={{ textAlign: 'right' }}>SPQ</div>
-          <div style={{ textAlign: 'right' }}>Available</div>
-          <div style={{ textAlign: 'right' }}>Custom reel</div>
-          <div />
-        </div>
-        {/* wiersze */}
-        {variants.map((v, i) => (
-          <div
-            key={`${v.tiPartNumber}-${i}`}
-            style={{
-              ...variantCols,
-              padding: '7px 8px',
-              borderBottom: '1px solid #1f2937',
-              fontSize: 14,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              }}
-            >
-              {v.tiPartNumber}
+      {/* Variants (generic) */}
+      {(variantsLoading || variantsErr || variants.length > 0) && (
+        <div ref={variantsRef} className="card" style={{ scrollMarginTop: 80 }}>
+          <div className="card-head">
+            <div className="row wrap" style={{ gap: 12, minWidth: 0, alignItems: 'center' }}>
+              <h3 className="h2" style={{ fontFamily: 'var(--font-mono)' }}>
+                {(data?.genericPartNumber || variants[0]?.genericPartNumber || pn || '—').trim()}
+              </h3>
+              {(variants[0]?.description || data?.description) && (
+                <span className="muted small" style={{ maxWidth: 380, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {variants[0]?.description || data?.description}
+                </span>
+              )}
             </div>
-            <div style={{ textAlign: 'right' }}>
-              {(() => {
-                const p = pickUnitPrice(v.pricing, 1, ccy);
-                return p != null ? fmt(p, ccy) : '—';
-              })()}
-            </div>
-            <div style={{ textAlign: 'right' }}>{v.minimumOrderQuantity ?? '—'}</div>
-            <div style={{ textAlign: 'right' }}>{v.standardPackQuantity ?? '—'}</div>
-            <div style={{ textAlign: 'right' }}>
-              {v.quantity != null ? v.quantity.toLocaleString('en-US') : '—'}
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              {v.customReel == null ? '—' : v.customReel ? 'Yes' : 'No'}
-            </div>
-            <div style={{ textAlign: 'right' }}>
+            {/* narzędzia: Reload + Clear cache */}
+            <div className="row" style={{ gap: 8 }}>
               <button
-                onClick={async () => {
-                  setPn(v.tiPartNumber);
-                  await fetchPart(undefined, v.tiPartNumber); // pobierz pełne info dla tego OPN
+                onClick={() => {
+                  const g = (data?.genericPartNumber || pn).trim();
+                  if (!g) return;
+                  try { sessionStorage.removeItem(variantsCacheKey(g, ccy)); } catch {}
+                  loadVariantsByGpn(g, true); // FORCE
                 }}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 8,
-                  border: '1px solid #374151',
-                  background: '#0b0f17',
-                  color: 'white',
-                  cursor: 'pointer',
-                }}
-                title="Open full info for this OPN"
+                className="btn btn-sm"
+                title="Force reload variants (ignore cache)"
               >
-                Load
+                Reload
+              </button>
+              <button
+                onClick={() => {
+                  const g = (data?.genericPartNumber || pn).trim();
+                  if (!g) return;
+                  try { sessionStorage.removeItem(variantsCacheKey(g, ccy)); } catch {}
+                  setVariants([]);
+                  setInfoMsg(`Cache wariantów dla „${g}” wyczyszczony.`);
+                }}
+                className="btn btn-ghost btn-sm"
+                title="Clear variants cache"
+              >
+                Clear cache
               </button>
             </div>
           </div>
-        ))}
-        </div>
-      </div>
-    )}
-  </div>
-)}
 
-</div>
-);
+          {variantsLoading && (
+            <div className="row" style={{ gap: 10, color: 'var(--text-2)' }}>
+              <span className="spinner spinner-ghost" /> Loading variants…
+            </div>
+          )}
+
+          {variantsErr && (
+            <div className="banner banner-error">
+              <span className="ic">{WarnIcon}</span>
+              <span>Variants error: {variantsErr}</span>
+            </div>
+          )}
+
+          {!variantsLoading && !variantsErr && variants.length === 0 && (
+            <div className="muted">No variants found.</div>
+          )}
+
+          {variants.length > 0 && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Part number</th>
+                    <th style={{ textAlign: 'right' }}>Price ({ccy})</th>
+                    <th style={{ textAlign: 'right' }}>MOQ</th>
+                    <th style={{ textAlign: 'right' }}>SPQ</th>
+                    <th style={{ textAlign: 'right' }}>Available</th>
+                    <th style={{ textAlign: 'right' }}>Custom reel</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {variants.map((v, i) => (
+                    <tr key={`${v.tiPartNumber}-${i}`}>
+                      <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{v.tiPartNumber}</td>
+                      <td className="tnum" style={{ textAlign: 'right' }}>
+                        {(() => {
+                          const p = pickUnitPrice(v.pricing, 1, ccy);
+                          return p != null ? fmt(p, ccy) : '—';
+                        })()}
+                      </td>
+                      <td className="tnum" style={{ textAlign: 'right' }}>{v.minimumOrderQuantity ?? '—'}</td>
+                      <td className="tnum" style={{ textAlign: 'right' }}>{v.standardPackQuantity ?? '—'}</td>
+                      <td className="tnum" style={{ textAlign: 'right' }}>
+                        {v.quantity != null ? v.quantity.toLocaleString('en-US') : '—'}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        {v.customReel == null ? <span className="faint">—</span> : v.customReel ? 'Yes' : 'No'}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <button
+                          onClick={async () => {
+                            setPn(v.tiPartNumber);
+                            await fetchPart(undefined, v.tiPartNumber); // pobierz pełne info dla tego OPN
+                          }}
+                          className="btn btn-sm"
+                          title="Open full info for this OPN"
+                        >
+                          Load
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

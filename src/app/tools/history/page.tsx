@@ -32,46 +32,39 @@ type OrderSummary = {
 type AsnData = any;
 type DocsList = any;
 
-/** ==== Małe helpery UI ==== */
-const card: React.CSSProperties = {
-  border: '1px solid #1f2937',
-  borderRadius: 12,
-  padding: 12,
-  background: '#0b0f17',
-};
+function fmtMoney(v: number | undefined, ccy: string | undefined) {
+  if (v == null) return '—';
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: ccy ?? 'USD' }).format(v);
+  } catch {
+    return `${v.toFixed(2)} ${ccy ?? ''}`.trim();
+  }
+}
 
-const th: React.CSSProperties = { textAlign: 'left', padding: '8px 10px', borderBottom: '1px solid #111827' };
-const thRight: React.CSSProperties = { ...th, textAlign: 'right' };
-const td: React.CSSProperties = { padding: '8px 10px' };
-const tdRight: React.CSSProperties = { ...td, textAlign: 'right' };
-
-function Field({ label, value }: { label: string; value?: any }) {
+/** ==== Małe komponenty UI ==== */
+function SpecField({ label, value }: { label: string; value?: React.ReactNode }) {
   return (
-    <div style={{ border: '1px solid #1f2937', borderRadius: 10, padding: 10, background: '#0a0e15' }}>
-      <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 14 }}>{value ?? '—'}</div>
+    <div className="panel">
+      <div className="label" style={{ marginBottom: 5 }}>{label}</div>
+      <div style={{ fontSize: 14.5, fontWeight: 540, color: 'var(--text-1)', wordBreak: 'break-word' }}>{value ?? '—'}</div>
     </div>
   );
 }
 
-function Badge({ label, value }: { label: string; value?: any }) {
-  return (
-    <span
-      style={{
-        display: 'inline-flex',
-        gap: 6,
-        alignItems: 'center',
-        padding: '4px 8px',
-        border: '1px solid #1f2937',
-        borderRadius: 999,
-        background: '#0a0e15',
-      }}
-    >
-      <span style={{ fontSize: 12, color: '#9ca3af' }}>{label}</span>
-      <span style={{ fontSize: 13 }}>{value ?? '—'}</span>
-    </span>
-  );
-}
+const WarnIcon = (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+    <line x1="12" y1="9" x2="12" y2="13" />
+    <line x1="12" y1="17" x2="12.01" y2="17" />
+  </svg>
+);
+const ExtIcon = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    <polyline points="15 3 21 3 21 9" />
+    <line x1="10" y1="14" x2="21" y2="3" />
+  </svg>
+);
 
 /** ==== Strona ==== */
 export default function HistoryPage() {
@@ -142,43 +135,47 @@ export default function HistoryPage() {
   const total = info?.totalOrderSummary?.orderTotal; // <- poprawna nazwa pola
 
   return (
-    <div style={{ padding: 16, maxWidth: 1100, margin: '0 auto' }}>
-      <h1 style={{ fontSize: 26, fontWeight: 700, marginBottom: 12 }}>Order history</h1>
+    <div>
+      {/* Header */}
+      <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
+        <div>
+          <h1 className="h1" style={{ marginBottom: 4 }}>History &amp; Tracking</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+            Re-open any order to see its lines, shipments (ASN) and financial documents.
+          </p>
+        </div>
+      </div>
 
       {/* Search */}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
+      <form
+        onSubmit={(e) => { e.preventDefault(); loadAll(); }}
+        className="row wrap"
+        style={{ gap: 10, alignItems: 'center', marginBottom: 14, flexWrap: 'wrap' }}
+      >
         <input
           value={orderId}
           onChange={(e) => setOrderId(e.target.value)}
-          placeholder="Order number (np. T05980912)"
-          style={{
-            flex: 1,
-            border: '1px solid #1f2937',
-            borderRadius: 10,
-            background: '#0b0f17',
-            color: 'white',
-            padding: '10px 12px',
-          }}
+          placeholder="Order number — e.g. T05980912"
+          className="input"
+          style={{ flex: '1 1 260px', minWidth: 180 }}
         />
-        <button
-          onClick={loadAll}
-          disabled={loading}
-          style={{ border: '1px solid #374151', borderRadius: 10, background: '#111827', color: 'white', padding: '10px 14px' }}
-        >
-          {loading ? 'Loading…' : 'Load'}
+        <button type="submit" disabled={loading} className="btn btn-primary" style={{ minWidth: 116 }}>
+          {loading && <span className="spinner" />}
+          {loading ? 'Loading…' : 'Load order'}
         </button>
-      </div>
+      </form>
 
       {/* Recent */}
       {recent.length > 0 && (
-        <div style={{ marginBottom: 12, opacity: 0.9 }}>
-          <div style={{ marginBottom: 6, fontSize: 13, color: '#9ca3af' }}>Recent:</div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ marginBottom: 16 }}>
+          <div className="faint small" style={{ marginBottom: 8 }}>Recent</div>
+          <div className="row wrap" style={{ gap: 8, flexWrap: 'wrap' }}>
             {recent.map((id) => (
               <button
                 key={id}
                 onClick={() => setOrderId(id)}
-                style={{ border: '1px solid #1f2937', borderRadius: 8, background: '#0b0f17', color: 'white', padding: '6px 10px' }}
+                className="chip"
+                style={{ fontFamily: 'var(--font-mono)' }}
               >
                 {id}
               </button>
@@ -189,118 +186,143 @@ export default function HistoryPage() {
 
       {/* Error */}
       {err && (
-        <div style={{ border: '1px solid #7f1d1d', background: '#180f10', color: '#fecaca', borderRadius: 8, padding: 10, marginBottom: 10 }}>
-          {err}
+        <div className="banner banner-error" style={{ marginBottom: 16 }}>
+          <span className="ic">{WarnIcon}</span>
+          <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{err}</span>
         </div>
       )}
 
       {/* Summary */}
       {info && (
-        <div style={{ ...card, marginBottom: 12 }}>
-          <h3 style={{ marginTop: 0 }}>Summary</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
-            <Field label="Order number" value={info.orderNumber} />
-            <Field label="Date" value={info.orderDate ? new Date(info.orderDate).toLocaleString() : '—'} />
-            <Field label="Currency" value={info.currencyCode} />
-            <Field label="Status" value={info.orderStatus} />
-            <Field label="Total" value={total != null ? `${total} ${info.currencyCode ?? ''}` : '—'} />
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-head" style={{ marginBottom: 16 }}>
+            <h3 className="h2">Order summary</h3>
+            {info.orderStatus && (
+              <span className={'badge ' + (String(info.orderStatus).toUpperCase().includes('COMPLETE') || String(info.orderStatus).toUpperCase().includes('SHIPPED') ? 'badge-ok' : 'badge-accent')}>
+                {info.orderStatus}
+              </span>
+            )}
+          </div>
+          <div className="grid-auto" style={{ marginBottom: 18 }}>
+            <SpecField label="Order number" value={info.orderNumber ? <code>{info.orderNumber}</code> : undefined} />
+            <SpecField label="Date" value={info.orderDate ? new Date(info.orderDate).toLocaleString() : '—'} />
+            <SpecField label="Currency" value={info.currencyCode} />
+            <SpecField label="Status" value={info.orderStatus} />
+            <SpecField label="Total" value={fmtMoney(total, info.currencyCode)} />
           </div>
 
-          <div style={{ marginTop: 12 }}>
-            <h4 style={{ margin: '8px 0' }}>Lines</h4>
-            <div style={{ overflow: 'auto', border: '1px solid #1f2937', borderRadius: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ background: '#0a0e15' }}>
-                    <th style={th}>PN</th>
-                    <th style={thRight}>Qty</th>
-                    <th style={thRight}>Unit</th>
-                    <th style={thRight}>Net</th>
-                    <th style={th}>Status</th>
+          <div className="h3" style={{ marginBottom: 8 }}>Lines</div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Part</th>
+                  <th style={{ textAlign: 'right' }}>Qty</th>
+                  <th style={{ textAlign: 'right' }}>Unit</th>
+                  <th style={{ textAlign: 'right' }}>Net</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(info.lineItems ?? []).map((li, i) => (
+                  <tr key={i}>
+                    <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{li.tiPartNumber ?? '—'}</td>
+                    <td className="tnum" style={{ textAlign: 'right' }}>{li.quantity ?? '—'}</td>
+                    <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(li.unitPrice, info.currencyCode)}</td>
+                    <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(li.netPrice, info.currencyCode)}</td>
+                    <td>{li.status ? <span className="badge badge-ok">{li.status}</span> : <span className="faint">—</span>}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {(info.lineItems ?? []).map((li, i) => (
-                    <tr key={i} style={{ borderTop: '1px solid #1f2937' }}>
-                      <td style={td}>{li.tiPartNumber}</td>
-                      <td style={tdRight}>{li.quantity}</td>
-                      <td style={tdRight}>{li.unitPrice}</td>
-                      <td style={tdRight}>{li.netPrice}</td>
-                      <td style={td}>{li.status}</td>
-                    </tr>
-                  ))}
-                  {(!info.lineItems || info.lineItems.length === 0) && (
-                    <tr>
-                      <td style={td} colSpan={5}>
-                        &nbsp;No lines.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+                ))}
+                {(!info.lineItems || info.lineItems.length === 0) && (
+                  <tr>
+                    <td colSpan={5} className="muted">No lines.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
       {/* Shipments (ASN) */}
       {asn && (
-        <div style={{ ...card, marginBottom: 12 }}>
-          <h3 style={{ marginTop: 0 }}>Shipments (ASN)</h3>
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-head" style={{ marginBottom: 14 }}>
+            <h3 className="h2">Shipments (ASN)</h3>
+          </div>
           {Array.isArray(asn?.shipments) && asn.shipments.length > 0 ? (
-            asn.shipments.map((s: any, idx: number) => (
-              <div key={idx} style={{ borderTop: idx ? '1px solid #1f2937' : 'none', paddingTop: idx ? 8 : 0, marginTop: idx ? 8 : 0 }}>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <Badge label="Carrier" value={s?.carrier || s?.leg1Carrier || '—'} />
-                  <Badge label="Service" value={s?.serviceLevel || '—'} />
-                  <Badge label="Ship date" value={s?.shipDate ? new Date(s.shipDate).toLocaleDateString() : '—'} />
-                </div>
-                <div style={{ marginTop: 6 }}>
+            <div style={{ display: 'grid', gap: 14 }}>
+              {asn.shipments.map((s: any, idx: number) => (
+                <div key={idx} className="panel">
+                  <div className="row wrap" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <span className="badge">
+                      <span className="faint">Carrier</span> {s?.carrier || s?.leg1Carrier || '—'}
+                    </span>
+                    <span className="badge">
+                      <span className="faint">Service</span> {s?.serviceLevel || '—'}
+                    </span>
+                    <span className="badge">
+                      <span className="faint">Ship date</span> {s?.shipDate ? new Date(s.shipDate).toLocaleDateString() : '—'}
+                    </span>
+                  </div>
                   {Array.isArray(s?.trackingNumbers) && s.trackingNumbers.length > 0 ? (
-                    s.trackingNumbers.map((t: any, i: number) => (
-                      <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-                        <span>Tracking:</span>
-                        <code>{t?.masterTracking || t?.leg1Tracking || t?.leg2Tracking || '—'}</code>
-                        {t?.leg1TrackingURL && (
-                          <a href={t.leg1TrackingURL} target="_blank" rel="noreferrer" style={{ color: '#93c5fd' }}>
-                            Track ↗
-                          </a>
-                        )}
-                      </div>
-                    ))
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {s.trackingNumbers.map((t: any, i: number) => (
+                        <div key={i} className="row wrap" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <span className="faint small">Tracking</span>
+                          <code style={{ fontWeight: 540 }}>{t?.masterTracking || t?.leg1Tracking || t?.leg2Tracking || '—'}</code>
+                          {t?.leg1TrackingURL && (
+                            <a href={t.leg1TrackingURL} target="_blank" rel="noreferrer" className="row gap-2" style={{ fontSize: 13, fontWeight: 540 }}>
+                              Track {ExtIcon}
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   ) : (
-                    <div style={{ opacity: 0.8 }}>No tracking data.</div>
+                    <div className="muted small">No tracking data.</div>
                   )}
                 </div>
-              </div>
-            ))
+              ))}
+            </div>
           ) : (
-            <div>No shipments.</div>
+            <div className="muted">No shipments.</div>
           )}
         </div>
       )}
 
       {/* Documents */}
       {docs && (
-        <div style={{ ...card }}>
-          <h3 style={{ marginTop: 0 }}>Financial documents</h3>
+        <div className="card">
+          <div className="card-head" style={{ marginBottom: 14 }}>
+            <h3 className="h2">Financial documents</h3>
+          </div>
 
           {isTest && (
-            <div style={{ fontSize: 12, color: '#93c5fd', marginBottom: 8 }}>
-              Test mode: TI wymaga stałego <code>financialDocumentNumber = 5999999999</code> do pobierania PDF.
+            <div className="banner banner-info" style={{ marginBottom: 14 }}>
+              <span className="ic">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="16" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12.01" y2="8" />
+                </svg>
+              </span>
+              <span>
+                Test mode: TI requires a fixed <code>financialDocumentNumber = 5999999999</code> to fetch the PDF.
+              </span>
             </div>
           )}
 
           {Array.isArray(docs?.documents) && docs.documents.length > 0 ? (
-            <div style={{ overflow: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div className="table-wrap">
+              <table className="table">
                 <thead>
-                  <tr style={{ background: '#0a0e15' }}>
-                    <th style={th}>Type</th>
-                    <th style={th}>Number</th>
-                    <th style={th}>Date</th>
-                    <th style={thRight}>Amount</th>
-                    <th style={th}>Actions</th>
+                  <tr>
+                    <th>Type</th>
+                    <th>Number</th>
+                    <th>Date</th>
+                    <th style={{ textAlign: 'right' }}>Amount</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -309,23 +331,24 @@ export default function HistoryPage() {
                     const calculatedDocId =
                       isTest ? '5999999999' : d?.id || d?.documentNumber || d?.invoiceNumber;
                     return (
-                      <tr key={i} style={{ borderTop: '1px solid #1f2937' }}>
-                        <td style={td}>{d?.type || '—'}</td>
-                        <td style={td}>{displayNumber}</td>
-                        <td style={td}>{d?.date ? new Date(d.date).toLocaleDateString() : '—'}</td>
-                        <td style={tdRight}>{d?.amount ?? '—'}</td>
-                        <td style={td}>
+                      <tr key={i}>
+                        <td>{d?.type || '—'}</td>
+                        <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{displayNumber}</td>
+                        <td className="muted">{d?.date ? new Date(d.date).toLocaleDateString() : '—'}</td>
+                        <td className="tnum" style={{ textAlign: 'right' }}>{d?.amount ?? '—'}</td>
+                        <td style={{ textAlign: 'right' }}>
                           {calculatedDocId ? (
                             <a
                               href={`/api/ti-order/${encodeURIComponent(orderId)}/documents/${encodeURIComponent(calculatedDocId)}`}
                               target="_blank"
                               rel="noreferrer"
-                              style={{ color: '#93c5fd' }}
+                              className="row gap-2"
+                              style={{ fontSize: 13, fontWeight: 540 }}
                             >
-                              PDF ↗
+                              PDF {ExtIcon}
                             </a>
                           ) : (
-                            <span style={{ opacity: 0.7 }}>—</span>
+                            <span className="faint">—</span>
                           )}
                         </td>
                       </tr>
@@ -335,7 +358,7 @@ export default function HistoryPage() {
               </table>
             </div>
           ) : (
-            <div>No documents.</div>
+            <div className="muted">No documents.</div>
           )}
         </div>
       )}

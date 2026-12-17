@@ -22,7 +22,7 @@ export default function LoginPage() {
       });
       const json = await res.json();
       if (!res.ok || !json?.ok) throw new Error(json?.error ?? 'Login failed');
-      router.push('/'); // po zalogowaniu na home (lub np. /tools/order)
+      router.push('/');
     } catch (e: any) {
       setErr(e?.message ?? 'Login failed');
     } finally {
@@ -30,112 +30,100 @@ export default function LoginPage() {
     }
   }
 
+  const disabled = loading || !username || !password;
+
   return (
-    <main
-      // absolutne centrum, niezależnie od otoczenia/layoutu
+    <div
       style={{
-        minHeight: '100vh',
+        minHeight: 'calc(100vh - 49px)',
         display: 'grid',
         placeItems: 'center',
-        padding: 16,
+        padding: 24,
       }}
     >
-      <form
-        onSubmit={onSubmit}
+      <div
+        className="card"
         style={{
-          width: 380,
-          display: 'grid',
-          gap: 12,
-          border: '1px solid #222',
-          borderRadius: 16,
-          padding: 16,
-          background: '#0f0f0f',
-          boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+          width: '100%',
+          maxWidth: 384,
+          padding: 30,
         }}
       >
-        <h1
-          style={{
-            fontSize: 24,
-            fontWeight: 700,
-            margin: 0,
-            textAlign: 'center',
-          }}
-        >
-          Sign in
-        </h1>
-
-        <label htmlFor="login-username" style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 13, color: '#a1a1a1' }}>Login</span>
-          <input
-            id="login-username"
-            name="username"
-            autoComplete="username"
-            autoFocus
-            value={username}
-            onChange={(e) => setU(e.target.value)}
+        {/* Brand */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginBottom: 24 }}>
+          <span
+            aria-hidden
             style={{
-              border: '1px solid #333',
-              borderRadius: 8,
-              padding: '10px 12px',
-              background: '#0b0b0b',
-              color: '#eaeaea',
-              outline: 'none',
-            }}
-          />
-        </label>
-
-        <label htmlFor="login-password" style={{ display: 'grid', gap: 6 }}>
-          <span style={{ fontSize: 13, color: '#a1a1a1' }}>Password</span>
-          <input
-            id="login-password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setP(e.target.value)}
-            style={{
-              border: '1px solid #333',
-              borderRadius: 8,
-              padding: '10px 12px',
-              background: '#0b0b0b',
-              color: '#eaeaea',
-              outline: 'none',
-            }}
-          />
-        </label>
-
-        {err && (
-          <div
-            style={{
-              color: '#ef4444',
-              fontSize: 13,
-              background: '#1a0f10',
-              border: '1px solid #7f1d1d',
-              padding: '8px 10px',
-              borderRadius: 8,
+              width: 46,
+              height: 46,
+              borderRadius: 14,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'linear-gradient(135deg, #4a82ff, #2f6bff)',
+              color: '#fff',
+              fontWeight: 800,
+              fontSize: 18,
+              letterSpacing: '-0.03em',
+              boxShadow: '0 6px 18px rgba(29,84,224,.35), inset 0 1px 0 rgba(255,255,255,.3)',
             }}
           >
-            {err}
+            TI
+          </span>
+          <div style={{ textAlign: 'center' }}>
+            <h1 className="h1" style={{ fontSize: 21, marginBottom: 3 }}>Welcome back</h1>
+            <p className="muted small" style={{ margin: 0 }}>Sign in to your TI-Panel workspace</p>
           </div>
-        )}
+        </div>
 
-        <button
-          type="submit"
-          disabled={loading || !username || !password}
-          style={{
-            marginTop: 4,
-            padding: '10px 12px',
-            borderRadius: 8,
-            border: '1px solid #222',
-            background: '#111',
-            color: '#eaeaea',
-            cursor: loading ? 'default' : 'pointer',
-            opacity: loading || !username || !password ? 0.6 : 1,
-          }}
-        >
-          {loading ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-    </main>
+        <form onSubmit={onSubmit} style={{ display: 'grid', gap: 15 }}>
+          <label style={{ display: 'grid', gap: 7 }}>
+            <span className="label" style={{ marginBottom: 0 }}>Username</span>
+            <input
+              id="login-username"
+              name="username"
+              autoComplete="username"
+              autoFocus
+              value={username}
+              onChange={(e) => setU(e.target.value)}
+              className="input"
+              placeholder="your.username"
+            />
+          </label>
+
+          <label style={{ display: 'grid', gap: 7 }}>
+            <span className="label" style={{ marginBottom: 0 }}>Password</span>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setP(e.target.value)}
+              className="input"
+              placeholder="••••••••"
+            />
+          </label>
+
+          {err && (
+            <div className="banner banner-error">
+              <span className="ic">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+              </span>
+              <span>{err}</span>
+            </div>
+          )}
+
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={disabled} style={{ marginTop: 4 }}>
+            {loading && <span className="spinner" />}
+            {loading ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

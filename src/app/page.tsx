@@ -1,106 +1,139 @@
 import Link from 'next/link';
 
+const IconBox = ({ children }: { children: React.ReactNode }) => (
+  <span
+    style={{
+      width: 42,
+      height: 42,
+      borderRadius: 12,
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'var(--accent-soft)',
+      color: 'var(--accent)',
+      border: '1px solid rgba(47,107,255,0.18)',
+      flex: '0 0 auto',
+    }}
+  >
+    {children}
+  </span>
+);
+
 function Card({
   title,
   desc,
   href,
-  emoji,
+  icon,
   badge,
 }: {
   title: string;
   desc: string;
   href: string;
-  emoji: string;
-  badge?: string;
+  icon: React.ReactNode;
+  badge?: { label: string; live?: boolean };
 }) {
   return (
     <Link
       href={href}
+      className="card card-interactive"
       style={{
-        display: 'block',
         textDecoration: 'none',
-        color: '#eaeaea',
-        border: '1px solid #222',
-        borderRadius: 16,
-        padding: 16,
-        background: '#0f0f0f',
+        color: 'var(--text-1)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 14,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-        <div style={{ fontSize: 18, fontWeight: 600 }}>
-          <span style={{ marginRight: 8 }}>{emoji}</span>
-          {title}
-        </div>
+      <div className="row spread">
+        <IconBox>{icon}</IconBox>
         {badge && (
-          <span
-            style={{
-              marginLeft: 'auto',
-              fontSize: 12,
-              padding: '2px 8px',
-              borderRadius: 999,
-              border: '1px solid #222',
-              background: '#111',
-              color: badge === 'LIVE' ? '#f87171' : '#60a5fa',
-            }}
-            title="Order mode"
-          >
-            {badge}
+          <span className={'badge ' + (badge.live ? 'badge-live' : 'badge-accent')}>
+            {badge.live && <span className="dot" />}
+            {badge.label}
           </span>
         )}
       </div>
-      <div style={{ fontSize: 13, color: '#a1a1a1' }}>{desc}</div>
+      <div>
+        <div className="h2" style={{ marginBottom: 5 }}>{title}</div>
+        <p className="lead" style={{ fontSize: 13.5, marginBottom: 0 }}>{desc}</p>
+      </div>
+      <span className="row gap-2" style={{ color: 'var(--accent)', fontSize: 13.5, fontWeight: 560, marginTop: 2 }}>
+        Open
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </svg>
+      </span>
     </Link>
   );
 }
 
 export default function HomePage() {
-  // Tryb pobieramy z env publicznego (ustaw w .env.local i/lub w Vercel)
   const MODE = (process.env.NEXT_PUBLIC_TI_ORDER_MODE || process.env.TI_ORDER_MODE || 'test')
     .toString()
     .toUpperCase();
-
   const isProd = MODE === 'PROD' || MODE === 'LIVE';
-  const orderBadge = isProd ? 'LIVE' : 'TEST';
-  const orderDesc = isProd
-    ? 'Złóż PRAWDZIWE zamówienie przez Store API. Create + Retrieve.'
-    : 'Złóż zamówienie TESTOWE przez Store API. Create + Retrieve.';
 
   return (
-    <main style={{ padding: 16 }}>
-      <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 12 }}>TI-Panel</h1>
-      <p style={{ color: '#a1a1a1', marginBottom: 20 }}>
-        Szybkie narzędzia do zakupów TI (API): inventory, ceny, koszyk i zamówienia.
-      </p>
+    <div>
+      {/* Hero */}
+      <div style={{ marginBottom: 30, maxWidth: 640 }}>
+        <div className="kicker" style={{ marginBottom: 10 }}>Store API console</div>
+        <h1 className="h1" style={{ fontSize: 34, marginBottom: 12 }}>
+          Everything you need to buy from TI, in one place.
+        </h1>
+        <p className="lead" style={{ fontSize: 15.5 }}>
+          Search parts, check live stock and price breaks, build an order and track it end-to-end —
+          shipping, invoices and documents included.
+        </p>
+      </div>
 
+      {/* Feature grid */}
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 12,
+          gap: 16,
         }}
       >
         <Card
-          emoji="📦"
           title="Inventory & Pricing"
-          desc="Sprawdź dostępność i progi cenowe. Dodawaj pozycje do koszyka."
+          desc="Check availability and price tiers for any TI part. Drop lines straight into your order."
           href="/tools/inventory"
+          icon={
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+              <path d="M3 8l9 5 9-5" />
+              <path d="M12 13v8" />
+            </svg>
+          }
         />
-
         <Card
-          emoji="🧾"
           title="Order"
-          desc={orderDesc}
+          desc={isProd ? 'Place a real order via the Store API — create, then retrieve.' : 'Place a test order via the Store API — create, then retrieve.'}
           href="/tools/order"
-          badge={orderBadge}
+          badge={{ label: isProd ? 'LIVE' : 'TEST', live: isProd }}
+          icon={
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+              <path d="M3 6h18" />
+              <path d="M16 10a4 4 0 0 1-8 0" />
+            </svg>
+          }
         />
-
         <Card
-          emoji="📚"
-          title="History"
-          desc="Historia zamówień, śledzenie wysyłek (ASN) i pobieranie dokumentów (PDF)."
+          title="History & Tracking"
+          desc="Re-open any order, follow shipments (ASN) and download financial documents as PDF."
           href="/tools/history"
+          icon={
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 3v5h5" />
+              <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
+              <path d="M12 7v5l4 2" />
+            </svg>
+          }
         />
       </div>
-    </main>
+    </div>
   );
 }
