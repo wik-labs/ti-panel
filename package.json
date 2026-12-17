@@ -6,7 +6,7 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "generate:inventory-client": "openapi --input specs/inventory-pricing-api.yaml --output src/ti-inventory-client --client axios",
     "gen:order": "openapi --input ./specs/order-api-overview.yaml --output ./src/ti/order --client axios --useOptions --useUnionTypes",
     "gen:checkout": "openapi --input ./specs/checkout-profile-api.yaml --output ./src/ti/checkout --client axios --useOptions --useUnionTypes"
@@ -14,9 +14,12 @@
   "dependencies": {
     "axios": "^1.11.0",
     "form-data": "^4.0.4",
-    "next": "15.4.5",
+    "next": "^16.5.3",
     "react": "19.1.0",
     "react-dom": "19.1.0"
+  },
+  "overrides": {
+    "tar": "^8.1.9"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
@@ -25,7 +28,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "15.4.5",
+    "eslint-config-next": "^16.5.3",
     "openapi-typescript-codegen": "^0.29.0",
     "tailwindcss": "^4",
     "typescript": "^5"

@@ -7,16 +7,23 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-
-
-const PI_BASE = process.env.TI_PI_BASE?.replace(/\/+$/, '') || 'https://transact.ti.com/v1';
-
 /**
- * GET /api/ti-products/search?gpn=SN74HC00&page=1&size=50
- * Zwraca warianty (OPN) dla GenericProductIdentifier (GPN).
+ * GET /api/ti-products/search?gpn=SN74HC00&page=1&size=50&ccy=USD
+ * Zwraca warianty (OPN) dla GenericProductIdentifier (GPN) wraz z pełnymi danymi:
+ * ceną (price breaks), dostępnością (quantity), MOQ, SPQ, customReel.
+ *
+ * Źródło: TI Store v2 – /v2/store/products?gpn=... (zwraca pełne obiekty Product,
+ * w przeciwieństwie do v1 katalogu, który nie ma ceny/dostępności/customReel).
  * - UI używa paginacji 1-based
- * - TI wymaga 0-based: ?Page=0&Size=50
+ * - TI wymaga 0-based: ?page=0&size=50
  */
+const STORE_BASE = (process.env.NEXT_PUBLIC_TI_STORE_BASE ?? 'https://transact.ti.com').replace(/\/+$/, '');
+
+const asNumber = (v: unknown): number | undefined =>
+  typeof v === 'number' && isFinite(v) ? v : undefined;
+const asBool = (v: unknown): boolean | undefined =>
+  typeof v === 'boolean' ? v : undefined;
+
 export async function GET(req: Request) {
   const urlIn = new URL(req.url);
   const gpn = (urlIn.searchParams.get('gpn') || '').trim();
@@ -28,6 +35,8 @@ export async function GET(req: Request) {
     );
   }
 
+  const ccy = (urlIn.searchParams.get('ccy') || 'USD').trim().toUpperCase();
+
   // UI -> 1-based; TI -> 0-based
   const rawPage = Number(urlIn.searchParams.get('page') || '1');
   const sizeIn = Number(urlIn.searchParams.get('size') || '50');
@@ -36,9 +45,10 @@ export async function GET(req: Request) {
   const size = Math.min(100, Math.max(1, isFinite(sizeIn) ? Math.floor(sizeIn) : 50));
 
   const outUrl =
-    `${PI_BASE}/products` +
-    `?GenericProductIdentifier=${encodeURIComponent(gpn)}` +
-    `&Page=${page}&Size=${size}`;
+    `${STORE_BASE}/v2/store/products` +
+    `?gpn=${encodeURIComponent(gpn)}` +
+    `&currency=${encodeURIComponent(ccy)}` +
+    `&page=${page}&size=${size}`;
 
   let token: string | null = null;
   try {
@@ -71,36 +81,39 @@ export async function GET(req: Request) {
     }
 
     if (!res.ok) {
+      console.error('[TI][SEARCH][ERR]', { status, outUrl, body });
       return NextResponse.json(
         {
           ok: false,
           status,
-          error: body ?? text ?? `HTTP ${status}`,
-          attempted: [outUrl],
+          error: 'TI search failed',
         },
         { status },
       );
     }
 
-    // Spec PI v1: struktura paginacji w polach Content / Number / Size / TotalPages / TotalElements
-    const content: any[] = Array.isArray(body?.Content) ? body.Content : [];
+    // Spec Store v2: content / number / size / totalPages / totalElements
+    const content: any[] = Array.isArray(body?.content)
+      ? body.content
+      : Array.isArray(body?.Content)
+        ? body.Content
+        : [];
 
-    // Różne nazwy pola na OPN w zależności od rodziny produktów. Obsłużmy kilka spotykanych.
     const items = content
       .map((it) => {
-        const opn =
-          it?.Identifier ??
-          it?.OrderablePartNumber ??
-          it?.TiPartNumber ??
-          it?.OPN ??
-          null;
-
+        const opn = it?.tiPartNumber ?? it?.TiPartNumber ?? it?.Identifier ?? null;
         if (!opn) return null;
 
         return {
           tiPartNumber: String(opn),
-          description: it?.Description ?? undefined,
-          genericPartNumber: gpn,
+          description: it?.description ?? it?.Description ?? undefined,
+          genericPartNumber: it?.genericPartNumber ?? gpn,
+          quantity: asNumber(it?.quantity ?? it?.Quantity),
+          minimumOrderQuantity: asNumber(it?.minimumOrderQuantity ?? it?.MinOrderQuantity),
+          standardPackQuantity: asNumber(it?.standardPackQuantity ?? it?.StandardPackQty),
+          customReel: asBool(it?.customReel ?? it?.CustomReel),
+          pricing: it?.pricing ?? it?.Pricing ?? undefined,
+          lifeCycle: it?.lifeCycle ?? it?.LifeCycleStatus ?? undefined,
         };
       })
       .filter(Boolean);
@@ -109,20 +122,21 @@ export async function GET(req: Request) {
       ok: true,
       data: {
         gpn,
+        ccy,
         items,
-        page: (body?.Number ?? page) + 1, // oddaj 1-based do UI
-        size: body?.Size ?? size,
-        totalPages: body?.TotalPages ?? undefined,
-        total: body?.TotalElements ?? undefined,
+        page: (body?.number ?? body?.Number ?? page) + 1, // oddaj 1-based do UI
+        size: body?.size ?? body?.Size ?? size,
+        totalPages: body?.totalPages ?? body?.TotalPages ?? undefined,
+        total: body?.totalElements ?? body?.TotalElements ?? undefined,
       },
     });
   } catch (e: any) {
+    console.error('[TI][SEARCH][ERR]', { message: e?.message, gpn });
     return NextResponse.json(
       {
         ok: false,
         status: 500,
-        error: e?.message || 'Fetch failed',
-        attempted: [outUrl],
+        error: 'TI search failed',
       },
       { status: 500 },
     );

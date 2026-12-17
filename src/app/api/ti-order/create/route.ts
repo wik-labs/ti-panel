@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getAccessToken } from '@/lib/ti-oauth';
+import { getOrderMode } from '@/lib/order-mode';
 
 const BASE = process.env.NEXT_PUBLIC_TI_STORE_BASE ?? 'https://transact.ti.com';
-const ORDER_MODE =
-  (process.env.TI_ORDER_MODE ?? process.env.NEXT_PUBLIC_TI_ORDER_MODE ?? 'test')
-    .toString()
-    .toLowerCase(); // 'test' | 'live'
+const ORDER_MODE = getOrderMode(); // 'test' | 'live' (domyślnie 'test')
 
 const DEBUG = (process.env.TI_DEBUG_ORDER ?? '0') === '1';
 
@@ -23,7 +21,10 @@ function safeParse(text: string | null) {
 export async function POST(req: Request) {
   try {
     const ui = (await req.json()) as any;     // może być { order: {...} } albo „płasko”
-    const mode = (ui?.mode ?? ORDER_MODE)?.toString().toLowerCase();
+    // TRYB JEST AUTORYTATYWNY PO STRONIE SERWERA (env TI_ORDER_MODE).
+    // Poprzednio klient mógł przesłać mode:'live' w body i wymusić ZAMÓWIENIE LIVE,
+    // omijając ochronę test-mode – to już nie działa.
+    const mode = ORDER_MODE;
     const url = buildCreateUrl(mode);
 
     // ── weź źródło pól z koperty lub z root ───────────────────────────
@@ -147,18 +148,20 @@ export async function POST(req: Request) {
           bodySnippet: raw?.slice(0, 4000),
         }));
       }
+      // Pełne szczegóły zostają na serwerze (log), klient dostaje ogólny komunikat.
+      console.error('[TI][CREATE][ERR]', { status: res.status, url, correlationId, body: raw?.slice(0, 4000) });
       return NextResponse.json(
-  { ok: false, status: res.status, endpoint: url, correlationId, error: (data ?? raw ?? 'Unknown error') },
-  { status: res.status },
-);
+        { ok: false, status: res.status, correlationId, error: 'TI order creation failed' },
+        { status: res.status },
+      );
 
     }
 
     return NextResponse.json(
-      { ok: true, result: data, endpoint: url, correlationId },
+      { ok: true, result: data, correlationId },
       { status: 201 },
     );
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Unhandled error' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Unhandled error' }, { status: 500 });
   }
 }

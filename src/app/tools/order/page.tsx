@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { getCart, setCart, clearCart } from '@/lib/cart';
+import QtyInput from '@/components/QtyInput';
 
 /* ─────────── Types ─────────── */
 
@@ -139,7 +140,8 @@ async function fetchInventory(pn: string, ccy: string) {
 
 async function enrichLine(pn: string, qty: number, ccy: string): Promise<Partial<CartLine>> {
   const inv = await fetchInventory(pn, ccy);
-  const tier = inv.pricing?.[0];
+  // Wybierz tier w żądanej walucie (fallback: pierwszy tier) – analogicznie jak pickUnitPrice() w tools/inventory
+  const tier = inv.pricing?.find((t) => t.currency === ccy) ?? inv.pricing?.[0];
   const unit = priceForQty(tier, qty);
   return {
     description: inv.description,
@@ -229,6 +231,8 @@ export default function OrderPage() {
   const [createBusy, setCreateBusy] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
   const [createRes, setCreateRes] = useState<CreateOrRetrieveResult | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [previewPO, setPreviewPO] = useState('');
 
   const [lastOrder, setLastOrder] = useState<string>('');
   const [retrieveBusy, setRetrieveBusy] = useState(false);
@@ -329,8 +333,20 @@ export default function OrderPage() {
     setLines((prev) => prev.filter((_, i) => i !== idx));
   }
 
+  /* CONFIRMATION — panel potwierdzenia przed finalizacją zakupu */
+  function openConfirmation() {
+    if (!canCreate) return;
+    setPreviewPO(customerPO.trim() || `TEST-PO-${Date.now()}`);
+    setCreateErr(null);
+    setConfirming(true);
+  }
+
+  function closeConfirmation() {
+    if (!createBusy) setConfirming(false);
+  }
+
   /* CREATE (envelope: { order }) — prosty payload zgodny z legacy */
-  async function onCreate() {
+  async function placeOrder() {
     if (!canCreate) return;
     setCreateBusy(true);
     setCreateErr(null);
@@ -339,7 +355,7 @@ export default function OrderPage() {
     try {
       const order = {
         checkoutProfileId: profileId,
-        customerPurchaseOrderNumber: customerPO || `TEST-PO-${Date.now()}`,
+        customerPurchaseOrderNumber: previewPO || `TEST-PO-${Date.now()}`,
         customerOrderComments: comment ? [{ message: comment }] : undefined,
         expediteShipping: expedite,
         lineItems: lines.map((l, i) => ({
@@ -390,6 +406,7 @@ export default function OrderPage() {
       clearCart();
       setLines([]);
       setLastOrder(orderNo);
+      setConfirming(false);
     } catch (e: any) {
       setCreateErr(e?.message ?? 'Create failed');
     } finally {
@@ -430,6 +447,19 @@ export default function OrderPage() {
 
   const modeColor = mode === 'test' ? '#0b3b1f' : '#3b0b0b';
   const modeText = mode === 'test' ? '#a7f3d0' : '#fecaca';
+
+  const selectedProfile = profiles.find((p) => p.checkoutProfileId === profileId);
+
+  /* Esc — zamyka panel potwierdzenia */
+  useEffect(() => {
+    if (!confirming) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeConfirmation();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirming, createBusy]);
 
   /* ─────────── UI ─────────── */
 
@@ -497,12 +527,10 @@ export default function OrderPage() {
             onChange={(e) => setNewPn(e.target.value)}
             style={{ ...input, flex: 1 }}
           />
-          <input
-            type="number"
-            min={1}
+          <QtyInput
             value={newQty}
-            onChange={(e) => setNewQty(Math.max(1, parseInt(e.target.value || '1', 10)))}
-            style={{ ...input, width: 100, textAlign: 'right' as const }}
+            onCommit={setNewQty}
+            style={{ ...input, width: 100 }}
           />
           <button onClick={addLine} disabled={addBusy} style={btn}>
             {addBusy ? 'Adding…' : 'Add line'}
@@ -541,12 +569,10 @@ export default function OrderPage() {
                   <td style={td}>{l.description ?? '—'}</td>
                   <td style={tdRight}>{l.available != null ? l.available.toLocaleString() : '—'}</td>
                   <td style={tdRight}>
-                    <input
-                      type="number"
-                      min={1}
+                    <QtyInput
                       value={l.quantity}
-                      onChange={(e) => updateQty(i, Math.max(1, parseInt(e.target.value || '1', 10)))}
-                      style={{ ...input, width: 90, textAlign: 'right' as const }}
+                      onCommit={(n) => updateQty(i, n)}
+                      style={{ ...input, width: 90 }}
                     />
                   </td>
                   <td style={tdRight}>{fmtMoney(l.unit, l.currency)}</td>
@@ -578,9 +604,12 @@ export default function OrderPage() {
 
       {/* ACTIONS */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
-        <button onClick={onCreate} disabled={!canCreate || createBusy} style={btnPrimary}>
-          {createBusy ? 'Creating…' : `Create (${mode.toUpperCase()})`}
+        <button onClick={openConfirmation} disabled={!canCreate} style={btnPrimary}>
+          Review order
         </button>
+        <span style={{ color: '#9ca3af', fontSize: 12 }}>
+          Nothing is sent to TI until you confirm in the review panel.
+        </span>
         {createErr && (
           <div style={{ marginLeft: 8, flex: 1 }}>
             <ErrorBanner>{createErr}</ErrorBanner>
@@ -806,6 +835,144 @@ export default function OrderPage() {
             </table>
           </div>
         </section>
+      )}
+
+      {/* ORDER CONFIRMATION — panel przed finalizacją zakupu */}
+      {confirming && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+            background: 'rgba(0,0,0,0.62)',
+            backdropFilter: 'blur(2px)',
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeConfirmation();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Order confirmation"
+            style={{
+              width: '100%',
+              maxWidth: 780,
+              maxHeight: '92vh',
+              overflow: 'auto',
+              border: `1px solid ${mode === 'live' ? '#991b1b' : '#1d4ed8'}`,
+              borderRadius: 16,
+              background: '#0c0c0c',
+              boxShadow: '0 24px 80px rgba(0,0,0,0.55)',
+            }}
+          >
+            {/* HEADER */}
+            <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid #222' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>Order confirmation</h2>
+                <Badge color={modeColor} text={modeText} title="Order mode">
+                  {mode.toUpperCase()}
+                </Badge>
+                <span style={{ color: '#9ca3af', fontSize: 12 }}>
+                  endpoint: {mode === 'test' ? '/v2/store/orders/test' : '/v2/store/orders'}
+                </span>
+              </div>
+              <p style={{ margin: '8px 0 0', color: '#9ca3af', fontSize: 13 }}>
+                The order has <b>not been placed yet</b>. Confirming sends it to TI and finalizes the purchase.
+              </p>
+            </div>
+
+            {/* LIVE WARNING */}
+            {mode === 'live' && (
+              <div
+                style={{
+                  margin: '12px 16px 0',
+                  border: '1px solid #7f1d1d',
+                  background: '#1f0b0b',
+                  color: '#fecaca',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  fontSize: 13,
+                }}
+              >
+                <b>LIVE mode</b> — confirming places a real order with TI.
+              </div>
+            )}
+
+            {/* BODY */}
+            <div style={{ padding: 16, display: 'grid', gap: 14 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <CardKV
+                  title="Order header"
+                  rows={[
+                    ['Checkout profile', selectedProfile?.checkoutProfileName ?? profileId ?? '—'],
+                    ['Ship to', selectedProfile?.shippingAddressName ?? '—'],
+                    ['Bill to', selectedProfile?.billingAddressName ?? '—'],
+                    ['Customer PO', previewPO || '—'],
+                    ['Comment', comment.trim() ? comment : '—'],
+                    ['Expedite shipping', expedite ? 'Yes' : 'No'],
+                  ]}
+                />
+                <CardKV
+                  title="Totals"
+                  rows={[
+                    ['Line count', String(lines.length)],
+                    ['Units', String(lines.reduce((s, l) => s + (l.quantity || 0), 0))],
+                    ['Currency', lines[0]?.currency ?? 'USD'],
+                    ['Subtotal', fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')],
+                  ]}
+                />
+              </div>
+
+              <div>
+                <h3 style={h3}>Line items</h3>
+                <div style={{ overflow: 'auto', border: '1px solid #222', borderRadius: 10 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ background: '#111', color: '#d4d4d4' }}>
+                        <th style={th}>#</th>
+                        <th style={th}>Part</th>
+                        <th style={th}>Desc</th>
+                        <th style={thRight}>Qty</th>
+                        <th style={thRight}>Unit</th>
+                        <th style={thRight}>Net</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((l, i) => (
+                        <tr key={`${l.tiPartNumber}-${i}`} style={{ borderTop: '1px solid #1f2937' }}>
+                          <td style={td}>{i + 1}</td>
+                          <td style={td}>
+                            <b>{l.tiPartNumber}</b>
+                          </td>
+                          <td style={td}>{l.description ?? '—'}</td>
+                          <td style={tdRight}>{l.quantity}</td>
+                          <td style={tdRight}>{fmtMoney(l.unit, l.currency)}</td>
+                          <td style={tdRight}>{fmtMoney(l.net, l.currency)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {createErr && <ErrorBanner>{createErr}</ErrorBanner>}
+
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+                <button onClick={closeConfirmation} disabled={createBusy} style={btnGhost}>
+                  Edit order
+                </button>
+                <button onClick={placeOrder} disabled={createBusy} style={btnPrimary}>
+                  {createBusy ? 'Placing order…' : `Confirm & place order (${mode.toUpperCase()})`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

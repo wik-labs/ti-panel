@@ -58,9 +58,11 @@ export async function POST(req: Request) {
     const token = await getAccessToken();
 
     const baseHeaders: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
       Accept: 'application/json',
       ...(body.headers || {}),
+      // Authorization NADPISUJEMY po spreadzie nagłówków klienta –
+      // klient nie może podmienić Bearer tokena wysyłanego do TI.
+      Authorization: `Bearer ${token}`,
     };
     const headers =
       method === 'GET'

@@ -8,9 +8,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok:false, error:'Provide parts: string[]' }, { status:400 });
     }
 
+    // Bezpieczny względem BASE_PATH: budujemy URL bezwzględny z requestu,
+    // bo w Node relative fetch() zrzuci błąd (invalid URL).
+    const origin = new URL(req.url).origin;
+    const ccySafe = encodeURIComponent(String(ccy).slice(0, 8));
     const results: Record<string, any> = {};
     for (const pn of parts) {
-      const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/api/ti-inventory/part?pn=${encodeURIComponent(pn)}&ccy=${ccy}`);
+      const r = await fetch(`${origin}/api/ti-inventory/part?pn=${encodeURIComponent(pn)}&ccy=${ccySafe}`);
       results[pn] = await r.json();
     }
     return NextResponse.json({ ok:true, results });

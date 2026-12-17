@@ -82,7 +82,8 @@ export default function HistoryPage() {
   const [docs, setDocs] = useState<DocsList | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const isTest = process.env.NEXT_PUBLIC_TI_ORDER_MODE === 'test';
+  // Spójne z serwerowym domyślnym trybem (src/lib/order-mode.ts): unset → 'test'
+  const isTest = (process.env.NEXT_PUBLIC_TI_ORDER_MODE ?? 'test') === 'test';
 
   async function loadAll() {
     if (!orderId.trim()) return;
@@ -306,7 +307,7 @@ export default function HistoryPage() {
                   {docs.documents.map((d: any, i: number) => {
                     const displayNumber = d?.documentNumber || d?.invoiceNumber || d?.id || '—';
                     const calculatedDocId =
-                      process.env.NEXT_PUBLIC_TI_ORDER_MODE === 'test' ? '5999999999' : d?.id || d?.documentNumber || d?.invoiceNumber;
+                      isTest ? '5999999999' : d?.id || d?.documentNumber || d?.invoiceNumber;
                     return (
                       <tr key={i} style={{ borderTop: '1px solid #1f2937' }}>
                         <td style={td}>{d?.type || '—'}</td>

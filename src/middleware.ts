@@ -8,8 +8,18 @@ export async function middleware(req: NextRequest) {
 
   if (PUBLIC_PATHS.some(p => pathname.startsWith(p))) return NextResponse.next();
 
+  // FAIL CLOSED: bez sekretu sesji nikt nie powinien mieć dostępu
+  // (pusty klucz HMAC pozwalałby podrobić poprawny token).
+  const secret = process.env.APP_SESSION_SECRET;
+  if (!secret) {
+    return new NextResponse(JSON.stringify({ ok: false, error: 'Server misconfigured' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   const token = req.cookies.get('session')?.value;
-  const payload = await verifySession(token, process.env.APP_SESSION_SECRET ?? '');
+  const payload = await verifySession(token, secret);
 
   if (pathname.startsWith('/api')) {
     if (!payload) {

@@ -41,8 +41,11 @@ export async function getAccessToken(): Promise<string> {
   });
 
   if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`TI OAuth failed (${res.status}): ${txt}`);
+    // Nie logujemy/zwracamy treści odpowiedzi endpointu tokenowego
+    // (mogłaby zawierać wrażliwe dane) – tylko status.
+    const status = res.status;
+    await res.text().catch(() => '');
+    throw new Error(`TI OAuth failed (HTTP ${status})`);
   }
 
   const data = (await res.json()) as { access_token: string; expires_in?: number };

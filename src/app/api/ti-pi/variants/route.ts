@@ -55,8 +55,9 @@ export async function GET(req: Request) {
     }
   }
 
+  console.error('[TI][PI][ERR]', { status: lastStatus, gpn, body: lastBody, attempted: attempts });
   return NextResponse.json(
-    { ok: false, status: lastStatus, error: lastBody, attempted: attempts },
+    { ok: false, status: lastStatus, error: 'TI product information failed' },
     { status: lastStatus || 500 },
   );
 }

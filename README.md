@@ -1,5 +1,22 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Security: required environment variables
+
+The app **fails closed** if these are missing — login and all protected routes return `503 Server misconfigured`:
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_USERNAME` / `APP_PASSWORD` | Panel login credentials (set strong values in production) |
+| `APP_SESSION_SECRET` | HMAC key for session tokens — use a long random value (e.g. `openssl rand -hex 32`) |
+| `TI_CLIENT_ID` / `TI_CLIENT_SECRET` | TI OAuth client credentials (server-side only, never `NEXT_PUBLIC_`) |
+| `TI_ORDER_MODE` | `test` (default) or `live` — authoritative server-side; the UI cannot override it |
+
+Other notes:
+
+- Login is rate-limited (10 attempts / 15 min / IP).
+- Mock endpoints (`?mock=1`, `USE_TTI_MOCKS`) are disabled in production automatically.
+- Keep `npm audit` clean after dependency updates (currently 0 vulnerabilities).
+
 ## Getting Started
 
 First, run the development server:

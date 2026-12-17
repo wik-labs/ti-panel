@@ -4,9 +4,9 @@ import { getAccessToken } from '@/lib/ti-oauth';
 
 const BASE = process.env.NEXT_PUBLIC_TI_STORE_BASE ?? 'https://transact.ti.com';
 
-export async function GET(_req: Request, ctx: { params: { id: string } }) {
+export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const id = ctx?.params?.id;
+    const id = (await ctx.params).id;
     if (!id) {
       return NextResponse.json({ ok: false, error: 'Missing id' }, { status: 400 });
     }
@@ -29,11 +29,12 @@ export async function GET(_req: Request, ctx: { params: { id: string } }) {
         const found = Array.isArray(list) ? list.find((p: any) => p.checkoutProfileId === id) : null;
         if (found) return NextResponse.json({ ok: true, data: found });
       }
-      return NextResponse.json({ ok: false, error: data }, { status: res.status });
+      console.error('[TI][PROFILES][ERR]', { status: res.status, id, data });
+      return NextResponse.json({ ok: false, error: 'TI profile request failed' }, { status: res.status });
     }
 
     return NextResponse.json({ ok: true, data });
   } catch (e: any) {
-    return NextResponse.json({ ok: false, error: e?.message ?? 'Unknown error' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Unknown error' }, { status: 500 });
   }
 }
