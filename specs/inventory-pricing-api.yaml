@@ -554,4 +554,3 @@ components:
             The total number of pages in the result set based on the specified page size
           format: int32
           example: 1
-

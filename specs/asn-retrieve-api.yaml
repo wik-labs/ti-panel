@@ -234,7 +234,7 @@ paths:
           $ref: '#/components/responses/TemporarilyUnavailable'                           
   /store/orders/{orderNumber}/advanced-shipment-notices/{wayBillNumber}:
     get:
-      description: Retrieves ASN details for a given TI sales order number and wayBillNumber for a specific customer. You can find an orderĂ˘âŹâ˘s waybill number(s) by sending a GET ASN API request without the waybillNumber parameter (<a href="/store-asn-retrieve-api#/Advanced%20ship%20notice/get_store_orders__orderNumber__advanced_shipment_notices" target="_blank">described above</a>) or the <a href="http://www.ti.com/orderhistory/" target="_blank">myTI order history page</a> after an order ships.
+      description: Retrieves ASN details for a given TI sales order number and wayBillNumber for a specific customer. You can find an orderâ€™s waybill number(s) by sending a GET ASN API request without the waybillNumber parameter (<a href="/store-asn-retrieve-api#/Advanced%20ship%20notice/get_store_orders__orderNumber__advanced_shipment_notices" target="_blank">described above</a>) or the <a href="http://www.ti.com/orderhistory/" target="_blank">myTI order history page</a> after an order ships.
       tags:
         -  Advanced ship notice
       security:
