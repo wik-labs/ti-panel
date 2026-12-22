@@ -31,8 +31,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ orderId:
     const token = await getAccessToken();
     if (!token) return NextResponse.json({ ok: false, error: 'No TI access token' }, { status: 500 });
 
-    const base = (process.env.TI_FIN_BASE || '').replace(/\/+$/, '');
-    if (!base) return NextResponse.json({ ok: false, error: 'Missing TI_FIN_BASE' }, { status: 500 });
+    // Domyślnie: baza store + /v2 (wcześniej brak TI_FIN_BASE dawał niejasny 500).
+    const storeBase = (process.env.NEXT_PUBLIC_TI_STORE_BASE || 'https://transact.ti.com').replace(/\/+$/, '');
+    const base = (process.env.TI_FIN_BASE || `${storeBase}/v2`).replace(/\/+$/, '');
 
     const isTest = isTestMode();
     const type = urlObj.searchParams.get('type') || '';

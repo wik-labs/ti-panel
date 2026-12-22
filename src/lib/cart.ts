@@ -1,5 +1,7 @@
 // prościutki cart w localStorage (sesyjny)
-export type CartItemBasic = { tiPartNumber: string; quantity: number };
+// customReel?: opcjonalna flaga Custom Reel (cut tape / pełna szpulka) —
+// wstecz kompatybilna: stare wpisy w localStorage po prostu nie mają tego pola.
+export type CartItemBasic = { tiPartNumber: string; quantity: number; customReel?: boolean };
 
 const CART_KEY = 'ti-cart';
 
@@ -8,7 +10,7 @@ export function getCart(): CartItemBasic[] {
   try {
     const raw = localStorage.getItem(CART_KEY);
     const arr = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(arr)) return arr.filter(x => x?.tiPartNumber && x?.quantity > 0);
+    if (Array.isArray(arr)) return arr.filter(x => x?.tiPartNumber && x?.quantity > 0).map(x => ({ tiPartNumber: x.tiPartNumber, quantity: x.quantity, customReel: x.customReel === true ? true : undefined }));
     return [];
   } catch { return []; }
 }

@@ -11,6 +11,15 @@ The app **fails closed** if these are missing — login and all protected routes
 | `TI_CLIENT_ID` / `TI_CLIENT_SECRET` | TI OAuth client credentials (server-side only, never `NEXT_PUBLIC_`) |
 | `TI_ORDER_MODE` | `test` (default) or `live` — authoritative server-side; the UI cannot override it |
 
+Optional overrides (sane defaults are used when unset):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_TI_STORE_BASE` | `https://transact.ti.com` | TI store API base (inventory, products, orders) |
+| `TI_ASN_BASE` | `{store base}/v2` | Base for ASN (advanced ship notice) endpoints |
+| `TI_FIN_BASE` | `{store base}/v2` | Base for financial document endpoints |
+| `TI_REGION_CODE` | `PL` | Default shipping region for the live delivery-cost quote (TI ISO region code, e.g. `US`) |
+
 Other notes:
 
 - Login is rate-limited (10 attempts / 15 min / IP).

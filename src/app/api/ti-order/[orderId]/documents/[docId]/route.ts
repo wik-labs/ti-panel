@@ -17,7 +17,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ orderId:
 
   if (useMocks) {
     try {
-      const fp = path.join(process.cwd(), 'public', 'mock-invoice.pdf');
+      // Mock żyje poza public/ (nie jest już statycznie pobieralny w prod).
+      const fp = path.join(process.cwd(), 'src', 'mocks', 'docs', 'mock-invoice.pdf');
       const buf = await fs.readFile(fp);
       return new Response(new Uint8Array(buf), {
         status: 200,
@@ -28,7 +29,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ orderId:
         }
       });
     } catch {
-      return NextResponse.json({ ok: false, error: 'mock-invoice.pdf not found in /public' }, { status: 404 });
+      return NextResponse.json({ ok: false, error: 'mock-invoice.pdf not found in src/mocks/docs' }, { status: 404 });
     }
   }
 
@@ -36,10 +37,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ orderId:
     const token = await getAccessToken();
     if (!token) return NextResponse.json({ ok: false, error: 'No TI access token' }, { status: 500 });
 
-    const base = (process.env.TI_FIN_BASE || '').replace(/\/+$/, '');
-    if (!base) return NextResponse.json({ ok: false, error: 'Missing TI_FIN_BASE' }, { status: 500 });
+    // Domyślnie: baza store + /v2 (wcześniej brak TI_FIN_BASE dawał niejasny 500).
+    const storeBase = (process.env.NEXT_PUBLIC_TI_STORE_BASE || 'https://transact.ti.com').replace(/\/+$/, '');
+    const base = (process.env.TI_FIN_BASE || `${storeBase}/v2`).replace(/\/+$/, '');
 
     const isTest = isTestMode();
+    // WYMÓG SPECYFIKACJI (specs/financial-document-retrieve-api.yaml):
+    // „For test, the financialDocumentNumber should always be passed as - 5999999999".
+    // Zweryfikowane live 2026-12-18: /test z 5999999999 → 200 + PDF; ten sam numer na
+    // ścieżce live → 400 (test orders nie przechodzą przez live fin-docs).
+    // Czyli stały ID w trybie testowym to zachowanie wymagane, a nie bug.
     const docId = isTest ? '5999999999' : rawDocId;
     // Ścieżka zgodna ze specyfikacją (specs/financial-document-retrieve-api.yaml):
     // /store/orders/{orderNumber}/financial-documents/{financialDocumentNumber}[/test]

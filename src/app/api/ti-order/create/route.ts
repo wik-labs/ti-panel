@@ -78,6 +78,8 @@ export async function POST(req: Request) {
         customerLineItemNumber: Number(l?.customerLineItemNumber ?? l?.lineNo ?? i + 1),
         tiPartNumber: String(l?.tiPartNumber ?? l?.pn ?? l?.part ?? ''),
         quantity: Number(l?.quantity ?? l?.qty ?? 0),
+        // Custom Reel (cut-tape vs pełna szpulka) – przekazuj dalej, jeśli UI go ustawiło
+        customReelIndicator: l?.customReelIndicator === true ? true : undefined,
       })),
       // testowa wersja legacy miała też datę zamówienia
       purchaseOrderDate: (src?.purchaseOrderDate && new Date(src.purchaseOrderDate).toString() !== 'Invalid Date')
@@ -94,6 +96,7 @@ export async function POST(req: Request) {
           customerLineItemNumber: Number(l?.customerLineItemNumber ?? l?.lineNo ?? i + 1),
           tiPartNumber: String(l?.tiPartNumber ?? ''),
           quantity: Number(l?.quantity ?? 0),
+          customReelIndicator: l?.customReelIndicator === true ? true : undefined,
         }));
         delete incoming.orderLineItems;
       }
