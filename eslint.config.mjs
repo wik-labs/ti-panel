@@ -19,10 +19,7 @@ const eslintConfig = [
     },
   },
   {
-    // Wygenerowany kod OpenAPI – bez lintowania
     ignores: [
-      'src/ti/**',
-      'src/ti-inventory-client/**',
       '.next/**',
       'node_modules/**',
     ],
