@@ -57,13 +57,6 @@ function Card({
         <div className="h2" style={{ marginBottom: 5 }}>{title}</div>
         <p className="lead" style={{ fontSize: 13.5, marginBottom: 0 }}>{desc}</p>
       </div>
-      <span className="row gap-2" style={{ color: 'var(--accent)', fontSize: 13.5, fontWeight: 560, marginTop: 2 }}>
-        Otwórz
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="5" y1="12" x2="19" y2="12" />
-          <polyline points="12 5 19 12 12 19" />
-        </svg>
-      </span>
     </Link>
   );
 }
@@ -78,13 +71,13 @@ export default function HomePage() {
     <div>
       {/* Hero */}
       <div style={{ marginBottom: 30, maxWidth: 640 }}>
-        <div className="kicker" style={{ marginBottom: 10 }}>Konsola Store API</div>
+        <div className="kicker" style={{ marginBottom: 10 }}>Konsola operatora</div>
         <h1 className="h1" style={{ fontSize: 34, marginBottom: 12 }}>
-          Wszystko, czego potrzebujesz do zakupów w TI, w jednym miejscu.
+          Texas Instruments API Store
         </h1>
         <p className="lead" style={{ fontSize: 15.5 }}>
-          Szukaj części, sprawdzaj dostępność i progi cenowe, składasz zamówienie i śledzisz je krok po kroku —
-          wraz z wysyłką, fakturami i dokumentami.
+          Wyszukiwanie części (OPN/GPN), dostępność i progi cenowe, składanie zamówień w trybie TEST/LIVE,
+          śledzenie wysyłek (ASN) oraz dokumenty finansowe — bezpośrednio przez TI Store API.
         </p>
       </div>
 
@@ -97,7 +90,7 @@ export default function HomePage() {
         }}
       >
         <Card
-          title="Stany i cenniki"
+          title="Dostępność i ceny"
           desc="Sprawdź dostępność i progi cenowe dowolnej części TI. Dodawaj pozycje bezpośrednio do zamówienia."
           href="/tools/inventory"
           icon={
@@ -110,7 +103,7 @@ export default function HomePage() {
         />
         <Card
           title="Zamówienie"
-          desc={isProd ? 'Złóż realne zamówienie przez Store API — utwórz, potem odczytaj.' : 'Złóż zamówienie testowe przez Store API — utwórz, potem odczytaj.'}
+          desc={isProd ? 'Skompletuj koszyk i złóż realne zamówienie przez Store API.' : 'Skompletuj koszyk i złóż zamówienie testowe przez Store API.'}
           href="/tools/order"
           badge={{ label: isProd ? 'LIVE' : 'TEST', live: isProd }}
           icon={

@@ -25,7 +25,7 @@ const baseStyle: React.CSSProperties = {
   padding: '8px 11px',
   outline: 'none',
   width: 96,
-  textAlign: 'right',
+  textAlign: 'left',
   fontVariantNumeric: 'tabular-nums',
   transition: 'border-color .15s ease, box-shadow .15s ease, background .15s ease',
 };

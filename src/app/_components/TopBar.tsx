@@ -13,7 +13,7 @@ export default function TopBar() {
 
   const nav = useMemo(
     () => [
-      { href: '/tools/inventory', label: 'Stany' },
+      { href: '/tools/inventory', label: 'Szukaj' },
       { href: '/tools/order', label: 'Zamówienie' },
       { href: '/tools/history', label: 'Historia' },
     ],

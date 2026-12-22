@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getCart, setCart, clearCart } from '@/lib/cart';
 import QtyInput from '@/components/QtyInput';
 
@@ -17,6 +18,7 @@ type InventoryPart = {
   pricing?: PricingTier[];
   minimumOrderQuantity?: number;
   standardPackQuantity?: number;
+  customReel?: boolean;
 };
 
 type CartLine = CartItemBasic & {
@@ -25,6 +27,10 @@ type CartLine = CartItemBasic & {
   unit?: number;
   net?: number;
   currency?: string;
+  standardPackQuantity?: number; // SPQ
+  minimumOrderQuantity?: number; // MOQ
+  customReelAvailable?: boolean; // TI oferuje Custom Reel dla tego wariantu
+  customReelOn?: boolean; // użytkownik włączył Custom Reel (przesłane jako customReelIndicator)
 };
 
 type CheckoutProfile = {
@@ -38,6 +44,7 @@ type OrderLineItem = {
   customerLineItemNumber: number | string;
   tiPartNumber: string;
   quantity: number;
+  customReelIndicator?: boolean;
 };
 
 type OrderInfo = {
@@ -52,6 +59,7 @@ type OrderInfo = {
     estimatedTaxes?: number | null;
     orderTotal?: number;
   };
+  notifications?: Array<{ topic?: string; detail?: string; message?: string }>;
   lineItems?: Array<{
     tiLineItemNumber?: string;
     customerLineItemNumber?: string;
@@ -61,6 +69,9 @@ type OrderInfo = {
     unitPrice?: number;
     netPrice?: number;
     status?: string;
+    fees?: Array<{ type?: string; amount?: number }>;
+    discounts?: Array<{ type?: string; amount?: number }>;
+    notifications?: Array<{ topic?: string; detail?: string; message?: string }>;
     packageInformation?: {
       carrier?: string;
       delivery?: Array<{ type?: string; quantity?: number }>;
@@ -68,9 +79,13 @@ type OrderInfo = {
   }>;
 };
 
-type CreateOrRetrieveResult = { orderInfo?: OrderInfo };
+type ShipQuote = {
+  levels: Array<{ level: string; rate: number }>;
+  currency: string;
+  region: string;
+};
 
-type RecentOrder = { order: string; date: string; total?: number };
+type OrderResult = { orderInfo?: OrderInfo };
 
 /* ─────────── Helpers ─────────── */
 
@@ -82,8 +97,6 @@ const isLive = mode === 'live';
 const ENDPOINT = isLive ? '/v2/store/orders' : '/v2/store/orders/test';
 const MODE_CLASS = isLive ? 'badge-live' : 'badge-ok';
 
-const RECENTS_KEY = `ti-recent-orders:${mode}`;
-
 function fmtMoney(v: number | undefined, ccy: string | undefined) {
   if (v == null) return '—';
   try {
@@ -91,6 +104,25 @@ function fmtMoney(v: number | undefined, ccy: string | undefined) {
   } catch {
     return `${v.toFixed(2)} ${ccy ?? ''}`.trim();
   }
+}
+
+/* Wycena wysyłki — live: GET /v2/store/orders/deliveryCost (proxied przez
+   /api/ti-order/delivery-cost). Poniższy szacunek zostaje tylko jako etykietowany
+   fallback, gdy live wycena nie jest dostępna (np. brak sieci / błąd TI). */
+const SHIPPING_ESTIMATE_USD = { standard: 7, expedite: 25 };
+const USD_PER_EUR = 1.08; // stały kurs referencyjny — tylko do wyświetlania fallbacku
+function shippingEstimate(expedite: boolean, ccy: string): number {
+  const usd = expedite ? SHIPPING_ESTIMATE_USD.expedite : SHIPPING_ESTIMATE_USD.standard;
+  if (ccy === 'EUR') return Math.round((usd / USD_PER_EUR) * 100) / 100;
+  return usd;
+}
+
+/* Opłata Custom Reel — TI w specyfikacji pokazuje 7 USD per pozycja (w live testach
+   często bywała „waived”/zwracana). UI pokazuje ją jako etykietowany szacunek, gdy
+   użytkownik włączy Custom Reel; ostateczną kwotę TI naliczy przy złożeniu zamówienia. */
+const CUSTOM_REEL_FEE = { USD: 7, EUR: 6.5 };
+function customReelFeePerLine(ccy: string): number {
+  return ccy === 'EUR' ? CUSTOM_REEL_FEE.EUR : CUSTOM_REEL_FEE.USD;
 }
 
 function priceForQty(tier: PricingTier | undefined, qty: number): number | undefined {
@@ -122,6 +154,9 @@ async function enrichLine(pn: string, qty: number, ccy: string): Promise<Partial
     unit: unit,
     net: unit != null ? unit * qty : undefined,
     currency: tier?.currency ?? ccy,
+    standardPackQuantity: inv.standardPackQuantity,
+    minimumOrderQuantity: inv.minimumOrderQuantity,
+    customReelAvailable: inv.customReel === true,
   };
 }
 
@@ -148,8 +183,8 @@ function extractTiErrorMessage(json: any, fallback: string, status?: number) {
   return msgs.length ? `${prefix}: ${msgs.join(' | ')}` : `${prefix}: ${fallback}`;
 }
 
-/** Normalizuje odpowiedzi create/retrieve do jednego kształtu */
-function normalizeToOrderInfo(result: any): CreateOrRetrieveResult | null {
+/** Normalizuje odpowiedź create do jednego kształtu */
+function normalizeToOrderInfo(result: any): OrderResult | null {
   if (!result) return null;
   // najczęściej: { orderInfo: {...} }
   if (result.orderInfo) return { orderInfo: result.orderInfo as OrderInfo };
@@ -162,24 +197,6 @@ function normalizeToOrderInfo(result: any): CreateOrRetrieveResult | null {
   // fallback – jeśli wygląda jak OrderInfo
   if (result.orderNumber || result.lineItems) return { orderInfo: result as OrderInfo };
   return null;
-}
-
-/* ─────────── Recents (localStorage) ─────────── */
-
-function loadRecents(): RecentOrder[] {
-  try {
-    return JSON.parse(localStorage.getItem(RECENTS_KEY) || '[]');
-  } catch {
-    return [];
-  }
-}
-function saveRecents(list: RecentOrder[]) {
-  localStorage.setItem(RECENTS_KEY, JSON.stringify(list.slice(0, 20)));
-}
-function pushRecent(rec: RecentOrder) {
-  const cur = loadRecents();
-  const filtered = cur.filter((r) => r.order !== rec.order);
-  saveRecents([rec, ...filtered]);
 }
 
 function linesLabel(n: number) {
@@ -223,7 +240,6 @@ export default function OrderPage() {
   const [profileId, setProfileId] = useState<string>('');
 
   // form
-  const [customerPO, setCustomerPO] = useState<string>('');
   const [comment, setComment] = useState<string>('dev test run');
   const [expedite, setExpedite] = useState<boolean>(false);
   const [currency, setCurrency] = useState<string>('USD');
@@ -231,22 +247,70 @@ export default function OrderPage() {
   // cart / lines
   const [lines, setLines] = useState<CartLine[]>([]);
   const cartSubtotal = useMemo(() => lines.reduce((s, l) => s + (l.net ?? 0), 0), [lines]);
+  const totalQty = useMemo(() => lines.reduce((s, l) => s + (l.quantity || 0), 0), [lines]);
+
+  // live wycena wysyłki (TI deliveryCost)
+  const [shipQuote, setShipQuote] = useState<ShipQuote | null>(null);
+  const [shipQuoteErr, setShipQuoteErr] = useState<string | null>(null);
+  const [shipBusy, setShipBusy] = useState(false);
+
+  // Custom Reel — liczba pozycji z włączoną opcją + szacowana opłata
+  const crLines = lines.filter((l) => l.customReelOn).length;
+  const crFee = crLines > 0 ? crLines * customReelFeePerLine(currency) : 0;
+
+  // koszt wysyłki: live (najniższy poziom = economy) albo etykietowany fallback
+  const liveShipRate = useMemo(() => {
+    if (!shipQuote?.levels?.length) return undefined;
+    return Math.min(...shipQuote.levels.map((l) => l.rate));
+  }, [shipQuote]);
+  const shippingShown = liveShipRate ?? shippingEstimate(expedite, currency);
+  const isShippingFallback = liveShipRate == null;
+  const cartTotalEstimate = cartSubtotal + shippingShown + crFee;
   const canCreate = lines.length > 0 && !!profileId;
 
-  // create / retrieve
+  /* live wycena wysyłki — debounced fetch przy zmianie ilości/waluty */
+  useEffect(() => {
+    if (!lines.length || totalQty <= 0) {
+      setShipQuote(null);
+      setShipQuoteErr(null);
+      setShipBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setShipBusy(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/ti-order/delivery-cost?quantity=${encodeURIComponent(totalQty)}&ccy=${encodeURIComponent(currency)}`);
+        const j = await r.json();
+        if (cancelled) return;
+        if (j?.ok && j.data) {
+          setShipQuote(j.data as ShipQuote);
+          setShipQuoteErr(null);
+        } else {
+          setShipQuote(null);
+          setShipQuoteErr(j?.error ?? 'Błąd wyceny wysyłki');
+        }
+      } catch {
+        if (!cancelled) {
+          setShipQuote(null);
+          setShipQuoteErr('Błąd wyceny wysyłki');
+        }
+      } finally {
+        if (!cancelled) setShipBusy(false);
+      }
+    }, 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [totalQty, currency, lines.length]);
+
+  // create
   const [createBusy, setCreateBusy] = useState(false);
   const [createErr, setCreateErr] = useState<string | null>(null);
-  const [createRes, setCreateRes] = useState<CreateOrRetrieveResult | null>(null);
+  const [createRes, setCreateRes] = useState<OrderResult | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [previewPO, setPreviewPO] = useState('');
-
-  const [lastOrder, setLastOrder] = useState<string>('');
-  const [retrieveBusy, setRetrieveBusy] = useState(false);
-  const [retrieveErr, setRetrieveErr] = useState<string | null>(null);
-  const [retrieveRes, setRetrieveRes] = useState<CreateOrRetrieveResult | null>(null);
-
-  // history (local)
-  const [history, setHistory] = useState<RecentOrder[]>([]);
 
   /* load profiles */
   useEffect(() => {
@@ -274,11 +338,13 @@ export default function OrderPage() {
       if (!baseCart.length) return;
       const enriched: CartLine[] = [];
       for (const it of baseCart) {
+        // odzyskaj zapisany wybór Custom Reel (z localStorage)
+        const crOn: boolean = it.customReel === true;
         try {
           const extra = await enrichLine(it.tiPartNumber, it.quantity, currency);
-          enriched.push({ ...it, ...extra });
+          enriched.push({ ...it, ...extra, customReelOn: crOn });
         } catch {
-          enriched.push({ ...it });
+          enriched.push({ ...it, customReelOn: crOn });
         }
       }
       setLines(enriched);
@@ -286,16 +352,37 @@ export default function OrderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* persist cart (basic shape only) */
+  /* persist cart (basic shape + wybór Custom Reel, by przetrwał nawigację) */
   useEffect(() => {
-    const basics: CartItemBasic[] = lines.map((l) => ({ tiPartNumber: l.tiPartNumber, quantity: l.quantity }));
+    const basics: CartItemBasic[] = lines.map((l) => ({
+      tiPartNumber: l.tiPartNumber,
+      quantity: l.quantity,
+      customReel: l.customReelOn === true ? true : undefined,
+    }));
     setCart(basics);
   }, [lines]);
 
-  /* load recents */
+  /* zmiana waluty — odśwież ceny/dostępność pozycji w nowej walucie (analogicznie jak w Szukaj) */
+  const prevCurrency = useRef(currency);
   useEffect(() => {
-    setHistory(loadRecents());
-  }, []);
+    const prev = prevCurrency.current;
+    prevCurrency.current = currency;
+    if (prev === currency) return;
+    if (!lines.length) return;
+    (async () => {
+      const next: CartLine[] = [];
+      for (const l of lines) {
+        try {
+          const extra = await enrichLine(l.tiPartNumber, l.quantity, currency);
+          next.push({ ...l, ...extra });
+        } catch {
+          next.push(l);
+        }
+      }
+      setLines(next);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currency]);
 
   /* add manual line */
   const [newPn, setNewPn] = useState('');
@@ -339,10 +426,15 @@ export default function OrderPage() {
     setLines((prev) => prev.filter((_, i) => i !== idx));
   }
 
+  /* przełącz Custom Reel dla pozycji (tylko gdy TI go oferuje) */
+  function toggleCr(idx: number) {
+    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, customReelOn: !l.customReelOn } : l)));
+  }
+
   /* CONFIRMATION — panel potwierdzenia przed finalizacją zakupu */
   function openConfirmation() {
     if (!canCreate) return;
-    setPreviewPO(customerPO.trim() || `TEST-PO-${Date.now()}`);
+    setPreviewPO(`TEST-PO-${Date.now()}`);
     setCreateErr(null);
     setConfirming(true);
   }
@@ -357,7 +449,6 @@ export default function OrderPage() {
     setCreateBusy(true);
     setCreateErr(null);
     setCreateRes(null);
-    setRetrieveRes(null);
     try {
       const order = {
         checkoutProfileId: profileId,
@@ -368,6 +459,7 @@ export default function OrderPage() {
           customerLineItemNumber: i + 1,
           tiPartNumber: l.tiPartNumber,
           quantity: l.quantity,
+          customReelIndicator: l.customReelOn === true ? true : undefined,
         })) as OrderLineItem[],
         purchaseOrderDate: new Date().toISOString(),
       };
@@ -401,53 +493,13 @@ export default function OrderPage() {
         json?.result?.orderNumber ??
         '';
 
-      if (orderNo) {
-        const total =
-          normalized?.orderInfo?.totalOrderSummary?.orderTotal ??
-          json?.result?.orderInfo?.totalOrderSummary?.orderTotal;
-        pushRecent({ order: orderNo, date: new Date().toISOString(), total });
-        setHistory(loadRecents());
-      }
-
       clearCart();
       setLines([]);
-      setLastOrder(orderNo);
       setConfirming(false);
     } catch (e: any) {
       setCreateErr(e?.message ?? 'Tworzenie nie powiodło się');
     } finally {
       setCreateBusy(false);
-    }
-  }
-
-  /* RETRIEVE */
-  async function onRetrieve(orderId: string) {
-    if (!orderId.trim()) return;
-    setRetrieveBusy(true);
-    setRetrieveErr(null);
-    setRetrieveRes(null);
-    try {
-      const r = await fetch(`/api/ti-order/${encodeURIComponent(orderId.trim())}`);
-      const text = await r.text();
-      const j = text ? JSON.parse(text) : { ok: false, error: 'pusta odpowiedź' };
-
-      if (!r.ok || !j.ok) {
-        const msg = extractTiErrorMessage(j, text || `HTTP ${r.status}`, j?.status ?? r.status);
-        throw new Error(msg);
-      }
-
-      const normalized = normalizeToOrderInfo(j.result) ?? normalizeToOrderInfo(j) ?? null;
-      if (!normalized?.orderInfo) throw new Error('Nieoczekiwana odpowiedź odczytu');
-      setRetrieveRes(normalized);
-
-      // dołóż do recents (jeśli nie było)
-      const total = normalized.orderInfo.totalOrderSummary?.orderTotal;
-      pushRecent({ order: orderId.trim(), date: new Date().toISOString(), total });
-      setHistory(loadRecents());
-    } catch (e: any) {
-      setRetrieveErr(e?.message ?? 'Odczyt nie powiódł się');
-    } finally {
-      setRetrieveBusy(false);
     }
   }
 
@@ -473,7 +525,7 @@ export default function OrderPage() {
         <div>
           <h1 className="h1" style={{ marginBottom: 4 }}>Zamówienie</h1>
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
-            Utwórz koszyk, przejrzyj go, a następnie złóż lub odczytaj zamówienie przez Store API.
+            Utwórz koszyk, przejrzyj go, a następnie złóż zamówienie przez Store API.
           </p>
         </div>
         <div className="row" style={{ gap: 10, alignItems: 'center' }}>
@@ -491,28 +543,40 @@ export default function OrderPage() {
         </div>
 
         <div className="grid-2">
-          <div>
-            <label className="label" htmlFor="checkout-profile">Profil rozliczeniowy</label>
-            <select
-              id="checkout-profile"
-              className="select"
-              value={profileId}
-              onChange={(e) => setProfileId(e.target.value)}
-            >
-              {profiles.map((p) => (
-                <option key={p.checkoutProfileId} value={p.checkoutProfileId}>
-                  {p.checkoutProfileName ?? p.checkoutProfileId} — wysyłka:{p.shippingAddressName ?? '—'} / faktura:
-                  {p.billingAddressName ?? '—'}
-                </option>
-              ))}
-            </select>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <div>
+              <label className="label" htmlFor="checkout-profile">Profil rozliczeniowy</label>
+              <select
+                id="checkout-profile"
+                className="select"
+                value={profileId}
+                onChange={(e) => setProfileId(e.target.value)}
+              >
+                {profiles.map((p) => (
+                  <option key={p.checkoutProfileId} value={p.checkoutProfileId}>
+                    {p.checkoutProfileName ?? p.checkoutProfileId} — wysyłka:{p.shippingAddressName ?? '—'} / faktura:
+                    {p.billingAddressName ?? '—'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="order-ccy">Waluta</label>
+              <select
+                id="order-ccy"
+                className="select"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                style={{ width: 130 }}
+                aria-label="Waluta cen"
+              >
+                <option>USD</option>
+                <option>EUR</option>
+              </select>
+            </div>
           </div>
 
           <div style={{ display: 'grid', gap: 14 }}>
-            <div>
-              <label className="label" htmlFor="customer-po">PO klienta</label>
-              <input id="customer-po" className="input" value={customerPO} onChange={(e) => setCustomerPO(e.target.value)} />
-            </div>
             <div>
               <label className="label" htmlFor="comment">Komentarz</label>
               <input id="comment" className="input" value={comment} onChange={(e) => setComment(e.target.value)} />
@@ -564,15 +628,16 @@ export default function OrderPage() {
                 <th style={{ textAlign: 'right', width: 116 }}>Ilość</th>
                 <th style={{ textAlign: 'right' }}>Jedn.</th>
                 <th style={{ textAlign: 'right' }}>Netto</th>
+                <th style={{ textAlign: 'center' }} title="Custom Reel (cut-tape / pełna szpulka) — tylko gdy TI go oferuje">Custom Reel</th>
                 <th />
               </tr>
             </thead>
             <tbody>
               {lines.length === 0 && (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     <div className="muted" style={{ padding: '6px 0' }}>
-                      Koszyk jest pusty — dodaj numer części powyżej albo z narzędzia Stanów.
+                      Koszyk jest pusty — dodaj numer części powyżej albo z wyszukiwarki.
                     </div>
                   </td>
                 </tr>
@@ -580,14 +645,32 @@ export default function OrderPage() {
               {lines.map((l, i) => (
                 <tr key={`${l.tiPartNumber}-${i}`}>
                   <td className="faint">{i + 1}</td>
-                  <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{l.tiPartNumber}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>
+                    {l.tiPartNumber}
+                    {l.standardPackQuantity ? (
+                      <div className="faint small" style={{ marginTop: 2 }} title="Standard Pack Quantity">
+                        SPQ {l.standardPackQuantity.toLocaleString()}
+                        {l.minimumOrderQuantity ? ` · MOQ ${l.minimumOrderQuantity.toLocaleString()}` : ''}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="muted" style={{ maxWidth: 260 }}>{l.description ?? '—'}</td>
                   <td className="tnum" style={{ textAlign: 'right' }}>{l.available != null ? l.available.toLocaleString() : '—'}</td>
                   <td style={{ textAlign: 'right' }}>
-                    <QtyInput value={l.quantity} onCommit={(n) => updateQty(i, n)} style={{ width: 88 }} />
+                    <QtyInput value={l.quantity} min={l.minimumOrderQuantity ?? 1} onCommit={(n) => updateQty(i, n)} style={{ width: 88 }} />
                   </td>
                   <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(l.unit, l.currency)}</td>
                   <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(l.net, l.currency)}</td>
+                  <td style={{ textAlign: 'center' }}>
+                    {l.customReelAvailable ? (
+                      <label className="check" title="Poproś TI o Custom Reel (pełną szpulkę zamiast cut-tape)" style={{ margin: 0 }}>
+                        <input type="checkbox" checked={!!l.customReelOn} onChange={() => toggleCr(i)} />
+                        <span className="small">Tak</span>
+                      </label>
+                    ) : (
+                      <span className="faint" title="Custom Reel niedostępny dla tego wariantu">—</span>
+                    )}
+                  </td>
                   <td style={{ textAlign: 'right' }}>
                     <button onClick={() => removeLine(i)} className="btn btn-ghost btn-sm" title="Usuń pozycję">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -603,13 +686,52 @@ export default function OrderPage() {
               <tfoot>
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'right' }}>Suma częściowa</td>
-                  <td className="tnum" style={{ textAlign: 'right', fontSize: 15 }}>{fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')}</td>
+                  <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(cartSubtotal, currency)}</td>
+                  <td />
+                  <td />
+                </tr>
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'right' }}>
+                    Wysyłka{isShippingFallback ? ' (szac.)' : ''}
+                    <span className="faint small" style={{ marginLeft: 8 }}>
+                      {isShippingFallback
+                        ? (expedite ? 'wysyłka pilna' : 'standard')
+                        : (shipBusy ? 'wyceniam…' : `wycena TI · region ${shipQuote?.region ?? '—'}`)}
+                    </span>
+                  </td>
+                  <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(shippingShown, currency)}</td>
+                  <td />
+                  <td />
+                </tr>
+                {crLines > 0 && (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'right' }}>
+                      Opłata Custom Reel (szac.)
+                      <span className="faint small" style={{ marginLeft: 8 }}>{crLines} {crLines === 1 ? 'pozycja' : 'poz.'}</span>
+                    </td>
+                    <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(crFee, currency)}</td>
+                    <td />
+                    <td />
+                  </tr>
+                )}
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'right', fontWeight: 640 }}>Razem (szac.)</td>
+                  <td className="tnum strong" style={{ textAlign: 'right', fontSize: 15 }}>{fmtMoney(cartTotalEstimate, currency)}</td>
+                  <td />
                   <td />
                 </tr>
               </tfoot>
             )}
           </table>
         </div>
+        {lines.length > 0 && (
+          <p className="faint small" style={{ margin: '8px 2px 0' }}>
+            {isShippingFallback
+              ? 'Wysyłka to koszt orientacyjny — ostateczną wycenę wyliczy TI przy złożeniu zamówienia.'
+              : `Wycena wysyłki pochodzi z TI (region ${shipQuote?.region ?? '—'}); ostateczną kwotę TI potwierdzi przy złożeniu zamówienia.`}
+            {' '}Opłata Custom Reel jest szacunkowa — TI naliczy ją faktycznie przy zamówieniu.
+          </p>
+        )}
       </section>
 
       {/* ACTIONS */}
@@ -641,6 +763,9 @@ export default function OrderPage() {
             >
               Kopiuj
             </button>
+            <Link href="/tools/history" className="btn btn-sm">
+              Zobacz w Historii
+            </Link>
           </div>
 
           <div className="grid-2" style={{ marginBottom: 16 }}>
@@ -663,88 +788,21 @@ export default function OrderPage() {
             />
           </div>
 
-          <ItemsTable orderInfo={createRes.orderInfo} />
-        </section>
-      )}
-
-      {/* RETRIEVE */}
-      <section className="card" style={{ marginBottom: 16 }}>
-        <div className="card-head" style={{ marginBottom: 14 }}>
-          <h2 className="h2">Odczyt zamówienia</h2>
-        </div>
-        <div className="row wrap" style={{ gap: 10, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-          <input
-            placeholder="Numer zamówienia (np. T05979925)"
-            value={lastOrder}
-            onChange={(e) => setLastOrder(e.target.value)}
-            className="input"
-            style={{ width: 280, maxWidth: '100%' }}
-          />
-          <button onClick={() => onRetrieve(lastOrder)} disabled={retrieveBusy} className="btn">
-            {retrieveBusy && <span className="spinner spinner-ghost" />}
-            {retrieveBusy ? 'Odczytywanie…' : 'Odczytaj zamówienie'}
-          </button>
-        </div>
-
-        {retrieveErr && <ErrorBanner>{retrieveErr}</ErrorBanner>}
-
-        {retrieveRes?.orderInfo && (
-          <div style={{ marginTop: 14 }}>
-            <CardKV
-              title={`Zamówienie ${retrieveRes.orderInfo.orderNumber ?? ''}`}
-              rows={[
-                ['Status', retrieveRes.orderInfo.orderStatus ?? '—'],
-                ['Data', retrieveRes.orderInfo.orderDate ? new Date(retrieveRes.orderInfo.orderDate).toLocaleString() : '—'],
-                ['Waluta', retrieveRes.orderInfo.currencyCode ?? '—'],
-                ['Razem', fmtMoney(retrieveRes.orderInfo.totalOrderSummary?.orderTotal, retrieveRes.orderInfo.currencyCode)],
-              ]}
-            />
-            <div style={{ marginTop: 16 }}>
-              <ItemsTable orderInfo={retrieveRes.orderInfo} />
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* HISTORY */}
-      {history.length > 0 && (
-        <section className="card" style={{ marginBottom: 16 }}>
-          <div className="card-head" style={{ marginBottom: 14 }}>
-            <h2 className="h2">Ostatnie zamówienia</h2>
-            <span className="faint small">zapisane lokalnie w tej przeglądarce</span>
-          </div>
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Nr zamówienia</th>
-                  <th>Data</th>
-                  <th style={{ textAlign: 'right' }}>Razem</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((h, i) => (
-                  <tr key={i}>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{h.order}</td>
-                    <td className="muted">{new Date(h.date).toLocaleString()}</td>
-                    <td className="tnum" style={{ textAlign: 'right' }}>{h.total != null ? h.total.toFixed(2) : '—'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        onClick={() => {
-                          setLastOrder(h.order);
-                          onRetrieve(h.order);
-                        }}
-                        className="btn btn-sm"
-                      >
-                        Odczytaj
-                      </button>
-                    </td>
-                  </tr>
+          {Array.isArray(createRes.orderInfo.notifications) && createRes.orderInfo.notifications.length > 0 && (
+            <div className="banner" style={{ marginBottom: 16 }}>
+              <div style={{ display: 'grid', gap: 6 }}>
+                {createRes.orderInfo.notifications.map((n, i) => (
+                  <div key={i} style={{ fontSize: 13.5, color: 'var(--text-1)' }}>
+                    {n.topic ? <b>{n.topic}</b> : null}
+                    {n.topic && (n.detail ?? n.message) ? ' — ' : ''}
+                    {n.detail ?? n.message}
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </div>
+          )}
+
+          <ItemsTable orderInfo={createRes.orderInfo} />
         </section>
       )}
 
@@ -815,8 +873,11 @@ export default function OrderPage() {
                   rows={[
                     ['Liczba pozycji', String(lines.length)],
                     ['Liczba sztuk', String(lines.reduce((s, l) => s + (l.quantity || 0), 0))],
-                    ['Waluta', lines[0]?.currency ?? 'USD'],
-                    ['Suma częściowa', fmtMoney(cartSubtotal, lines[0]?.currency ?? 'USD')],
+                    ['Waluta', currency],
+                    ['Suma częściowa', fmtMoney(cartSubtotal, currency)],
+                    [isShippingFallback ? 'Wysyłka (szac.)' : 'Wysyłka (wycena TI)', fmtMoney(shippingShown, currency)],
+                    ...(crLines > 0 ? [['Opłata Custom Reel (szac.)', `${fmtMoney(crFee, currency)} (${crLines} ${crLines === 1 ? 'pozycja' : 'poz.'})`] as [string, React.ReactNode]] : []),
+                    ['Razem (szac.)', <span key="cart-total-est" style={{ fontWeight: 640 }}>{fmtMoney(cartTotalEstimate, currency)}</span>],
                   ]}
                 />
               </div>
@@ -904,6 +965,35 @@ function ErrorBanner({ children }: { children: React.ReactNode }) {
   );
 }
 
+type OrderLine = NonNullable<OrderInfo['lineItems']>[number];
+
+function LineFees({ li, ccy }: { li: OrderLine; ccy?: string }) {
+  const parts: React.ReactNode[] = [];
+  (li.fees ?? []).forEach((f, i) => {
+    parts.push(
+      <div key={`f${i}`} style={{ fontSize: 12.5 }}>
+        {f.type ?? 'Opłata'}: {fmtMoney(typeof f.amount === 'number' ? f.amount : undefined, ccy)}
+      </div>,
+    );
+  });
+  (li.discounts ?? []).forEach((d, i) => {
+    parts.push(
+      <div key={`d${i}`} style={{ fontSize: 12.5 }}>
+        {d.type ?? 'Zniżka'}: {fmtMoney(typeof d.amount === 'number' ? d.amount : undefined, ccy)}
+      </div>,
+    );
+  });
+  (li.notifications ?? []).forEach((n, i) => {
+    parts.push(
+      <div key={`n${i}`} style={{ fontSize: 12.5 }}>
+        {[n.topic, n.detail ?? n.message].filter(Boolean).join(' — ')}
+      </div>,
+    );
+  });
+  if (parts.length === 0) return <span className="faint">—</span>;
+  return <div style={{ display: 'grid', gap: 2, maxWidth: 280 }}>{parts}</div>;
+}
+
 function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
   return (
     <div>
@@ -918,6 +1008,7 @@ function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
               <th style={{ textAlign: 'right' }}>Ilość</th>
               <th style={{ textAlign: 'right' }}>Jedn.</th>
               <th style={{ textAlign: 'right' }}>Netto</th>
+              <th>Opłaty / info</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -930,6 +1021,7 @@ function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
                 <td className="tnum" style={{ textAlign: 'right' }}>{li.quantity ?? '—'}</td>
                 <td className="tnum" style={{ textAlign: 'right' }}>{fmtMoney(li.unitPrice, orderInfo.currencyCode)}</td>
                 <td className="tnum strong" style={{ textAlign: 'right' }}>{fmtMoney(li.netPrice, orderInfo.currencyCode)}</td>
+                <td><LineFees li={li} ccy={orderInfo.currencyCode} /></td>
                 <td>
                   {li.status ? (
                     <span className="badge badge-ok">{li.status}</span>
@@ -941,7 +1033,7 @@ function ItemsTable({ orderInfo }: { orderInfo: OrderInfo }) {
             ))}
             {(orderInfo.lineItems ?? []).length === 0 && (
               <tr>
-                <td colSpan={7} className="muted">Brak pozycji.</td>
+                <td colSpan={8} className="muted">Brak pozycji.</td>
               </tr>
             )}
           </tbody>

@@ -87,7 +87,7 @@ export default function LoginPage() {
               value={username}
               onChange={(e) => setU(e.target.value)}
               className="input"
-              placeholder="your.username"
+              placeholder=""
             />
           </label>
 
@@ -101,7 +101,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setP(e.target.value)}
               className="input"
-              placeholder="••••••••"
+              placeholder=""
             />
           </label>
 

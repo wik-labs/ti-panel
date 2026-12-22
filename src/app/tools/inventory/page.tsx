@@ -64,6 +64,19 @@ function pickUnitPrice(pricing: PricingRow[] | undefined, qty: number, ccy: stri
   return price;
 }
 
+/** Cena wyświetlana w liście wariantów: za 1 szt. przy progu 1000 szt.;
+    gdy próg 1000 nie istnieje — najwyższy dostępny próg poniżej 1000. */
+function pickVariantDisplayPrice(pricing: PricingRow[] | undefined, ccy: string): number | undefined {
+  if (!pricing || !pricing.length) return undefined;
+  const row = pricing.find((p) => p.currency === ccy) ?? pricing[0];
+  if (!row?.priceBreaks?.length) return undefined;
+  const sorted = [...row.priceBreaks].sort((a, b) => a.priceBreakQuantity - b.priceBreakQuantity);
+  const at1000 = sorted.find((b) => b.priceBreakQuantity === 1000);
+  if (at1000) return at1000.price;
+  const below = sorted.filter((b) => b.priceBreakQuantity < 1000);
+  return below.length ? below[below.length - 1].price : undefined;
+}
+
 function isGpnNotFoundErrorPayload(payload: any): boolean {
   const arr =
     (Array.isArray(payload?.errors) && payload.errors) ||
@@ -111,7 +124,7 @@ function SpecField({ label, value }: { label: string; value?: React.ReactNode })
 /** ===== Komponent strony ===== */
 export default function InventoryPage() {
   /** UI state */
-  const [pn, setPn] = useState('SN74HCS03DR'); // placeholder startowy
+  const [pn, setPn] = useState('Numer części TI (np. SN74HC00N)'); // placeholder startowy
   const [ccy, setCcy] = useState('USD');
 
   const [loading, setLoading] = useState(false);
@@ -201,7 +214,7 @@ export default function InventoryPage() {
   /** Odczytaj ?pn= (np. z wyszukiwarki GPN) albo ostatni wynik z localStorage przy starcie */
   useEffect(() => {
     try {
-      // 1) parametr zapytania ma priorytet (np. link z generic-search: /tools/inventory?pn=...)
+      // 1) parametr zapytania ma priorytet (deep link: /tools/inventory?pn=...)
       const qp = new URLSearchParams(window.location.search).get('pn');
       if (qp && qp.trim()) {
         setPn(qp.trim());
@@ -316,7 +329,7 @@ export default function InventoryPage() {
           // oraz usuń ewentualny stary cache
           try { sessionStorage.removeItem(variantsCacheKey(input, ccy)); } catch {}
           await loadVariantsByGpn(input, true);
-          setInfoMsg(`Wpisano GPN („${input}”). Poniżej warianty (OPN) – kliknij „Wczytaj”, aby pobrać ceny i dostępność.`);
+          setInfoMsg(`Wpisano GPN („${input}”). Poniżej warianty (OPN) – kliknij w wiersz, aby pobrać ceny i dostępność.`);
           return;
         }
 
@@ -350,13 +363,18 @@ export default function InventoryPage() {
     setVariantsErr(null);
   }
 
+  /** ====== Link do programu próbek TI (strona produktu, tabela Ordering & Quality) ====== */
+  const sampleUrl = data
+    ? `https://www.ti.com/product/${encodeURIComponent((data.genericPartNumber || data.tiPartNumber).trim())}#order-quality`
+    : null;
+
   /** ====== JSX ====== */
   return (
     <div>
       {/* Header */}
       <div className="row spread wrap" style={{ marginBottom: 20, gap: 12 }}>
         <div>
-          <h1 className="h1" style={{ marginBottom: 4 }}>Stany i cenniki</h1>
+          <h1 className="h1" style={{ marginBottom: 4 }}>Dostępność i ceny</h1>
           <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
             Sprawdź numer części TI (OPN) lub numer ogólny (GPN), aby zobaczyć dostępność i progi cenowe.
           </p>
@@ -385,7 +403,7 @@ export default function InventoryPage() {
         <input
           value={pn}
           onChange={(e) => setPn(e.target.value)}
-          placeholder="Numer części TI (OPN) lub GPN — np. SN74HC00N lub SN74HC00"
+          placeholder=""
           className="input"
           style={{ flex: '1 1 320px', minWidth: 200 }}
         />
@@ -474,7 +492,7 @@ export default function InventoryPage() {
             <SpecField label="Liczba wyprowadzeń" value={data.pinCount} />
             <SpecField label="ECCN" value={data.exportControlClassificationNumber} />
             <SpecField label="Kod HTS" value={data.htsCode} />
-            <SpecField label="Niestandardowa szpulka" value={data.customReel ? 'Tak' : 'Nie'} />
+            <SpecField label="Custom Reel" value={data.customReel ? 'Tak' : 'Nie'} />
           </div>
 
           {/* Buy now */}
@@ -531,7 +549,12 @@ export default function InventoryPage() {
             <div className="row wrap" style={{ gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
               <div className="row" style={{ gap: 8 }}>
                 <span className="label" style={{ marginBottom: 0 }}>Ilość</span>
-                <QtyInput value={addQty} onCommit={setAddQty} />
+                <QtyInput
+                  value={addQty}
+                  min={data.minimumOrderQuantity ?? 1}
+                  onCommit={setAddQty}
+                  title={data.minimumOrderQuantity ? `Min. zamówienia (MOQ): ${data.minimumOrderQuantity}` : undefined}
+                />
               </div>
               <div className="row" style={{ gap: 16 }}>
                 <div>
@@ -543,6 +566,21 @@ export default function InventoryPage() {
                   <div className="tnum" style={{ fontWeight: 600, fontSize: 15 }}>{totalPrice != null ? fmt(totalPrice, ccy) : '—'}</div>
                 </div>
               </div>
+              <a
+                href={sampleUrl ?? undefined}
+                target="_blank"
+                rel="noreferrer"
+                className="btn"
+                style={{ marginLeft: 'auto' }}
+                title="Otwiera tabelę Ordering & Quality na ti.com z opcją „Request sample” (wymagane konto myTI z firmowym e-mailem i zgoda na program próbek)"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                  <path d="m3.3 7 8.7 5 8.7-5" />
+                  <path d="M12 22V12" />
+                </svg>
+                Zamów próbkę
+              </a>
               <button
                 onClick={() => {
                   if (!data) return;
@@ -553,12 +591,14 @@ export default function InventoryPage() {
                   setInfoMsg(`Dodano do koszyka: ${data.tiPartNumber} × ${addQty}. Koszyk zapamiętany w tej sesji.`);
                 }}
                 className="btn btn-primary"
-                style={{ marginLeft: 'auto' }}
               >
                 {CheckIcon}
                 Dodaj do zamówienia
               </button>
             </div>
+            <p className="faint small" style={{ margin: '8px 0 0' }}>
+              Program próbek TI: wymagane konto myTI z firmowym adresem e-mail i akceptacja programu. Limitowane ilości, wysyłka ground.
+            </p>
           </div>
         </div>
       )}
@@ -630,21 +670,34 @@ export default function InventoryPage() {
                 <thead>
                   <tr>
                     <th>Nr części</th>
-                    <th style={{ textAlign: 'right' }}>Cena ({ccy})</th>
+                    <th
+                      style={{ textAlign: 'right' }}
+                      title="Cena za 1 szt. przy progu 1000 szt.; gdy próg 1000 nie istnieje — najwyższy dostępny próg poniżej 1000"
+                    >
+                      Cena jedn. @1000 ({ccy})
+                    </th>
                     <th style={{ textAlign: 'right' }}>MOQ</th>
                     <th style={{ textAlign: 'right' }}>SPQ</th>
                     <th style={{ textAlign: 'right' }}>Dostępne</th>
-                    <th style={{ textAlign: 'right' }}>Szpulka</th>
-                    <th />
+                    <th style={{ textAlign: 'right' }}>Custom Reel</th>
                   </tr>
                 </thead>
                 <tbody>
                   {variants.map((v, i) => (
-                    <tr key={`${v.tiPartNumber}-${i}`}>
+                    <tr
+                      key={`${v.tiPartNumber}-${i}`}
+                      onClick={() => {
+                        if (loading) return;
+                        setPn(v.tiPartNumber);
+                        void fetchPart(undefined, v.tiPartNumber); // pobierz pełne info dla tego OPN
+                      }}
+                      title="Otwórz pełne dane dla tego OPN"
+                      style={{ cursor: 'pointer' }}
+                    >
                       <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 540 }}>{v.tiPartNumber}</td>
                       <td className="tnum" style={{ textAlign: 'right' }}>
                         {(() => {
-                          const p = pickUnitPrice(v.pricing, 1, ccy);
+                          const p = pickVariantDisplayPrice(v.pricing, ccy);
                           return p != null ? fmt(p, ccy) : '—';
                         })()}
                       </td>
@@ -655,18 +708,6 @@ export default function InventoryPage() {
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         {v.customReel == null ? <span className="faint">—</span> : v.customReel ? 'Tak' : 'Nie'}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          onClick={async () => {
-                            setPn(v.tiPartNumber);
-                            await fetchPart(undefined, v.tiPartNumber); // pobierz pełne info dla tego OPN
-                          }}
-                          className="btn btn-sm"
-                          title="Otwórz pełne dane dla tego OPN"
-                        >
-                          Wczytaj
-                        </button>
                       </td>
                     </tr>
                   ))}
